@@ -13,7 +13,7 @@ description: |
   "layman's terms", "explain it simply", "no jargon", "de-slop", "make this
   readable", "write for non-native readers", or asks for docs that translate
   well. The same rules govern the reply: answer first, prose by default.
-argument-hint: "[lite|full|ultra|strict]"
+argument-hint: "[lite|strict]"
 license: MIT
 compatibility: claude-code cursor codex gemini-cli opencode
 metadata:
@@ -84,13 +84,7 @@ After: The pods restarted and the queue lost its leader for a short time. It rec
 
 ## Levels
 
-The levels differ in how much work the skill does. Each level contains the level below it. The user asks for a level by name, for example `/simple-english full`. Without a name, the level is lite.
-
-- Lite is all of the above. It needs no script, no network, and no extra model call.
-- Full is for a document. Before you draft, read `references/level-full.md`. It gets human samples of the type of text that the user asked for, measures the draft against them, and compares a rewrite with its source.
-- Ultra is for a document. Before you draft, read `references/level-ultra.md`. It adds a reader test with fresh agents and a repair of only the sentences that failed.
-
-For a short chat reply, use lite at every level. Strict mode, below, is not a level, and it works with each of them.
+This copy has one level, lite: all of the above. It needs no script, no network, and no extra model call. The upstream skill's full and ultra levels are not included. If the user asks for one of them, say so and use lite. Strict mode, below, is not a level, and it works with lite.
 
 ## Modes
 
@@ -104,8 +98,6 @@ These rules are for facts and instructions, not marketing copy or brand writing,
 
 ## References
 
-- `references/level-full.md`: the steps and scripts of the full level
-- `references/level-ultra.md`: the reader test and the repair of the ultra level
 - `references/rule-catalog.md`: the 53 rules of Issue 9 with software examples, for CHECK mode
 - `references/strict-vocabulary.md`: the dictionary discipline for Strict mode
 - `references/word-swaps.md`: a map from overused words to plain ones

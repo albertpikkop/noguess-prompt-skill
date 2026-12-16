@@ -1,5 +1,10 @@
 # Changelog
 
+## simple-english 3.0.1-1, 16 December 2026
+
+Added to the marketplace: short, plain replies. Adapted from AminBlg/SimpleEnglish 3.0.1 (MIT) with the lite level and
+strict mode only; no hooks or scripts.
+
 ## business-blueprint v0.2.0, 8 October 2026
 
 The ten questions, reworded for the two people who answer them. Students with a salary

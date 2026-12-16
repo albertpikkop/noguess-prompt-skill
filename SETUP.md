@@ -1,6 +1,6 @@
 # Day one: setting up a student's machine
 
-Six skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
+Seven skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
 three versions), `churn-autopsy` (why customers leave, counted before it is fixed),
 `live-shopping` (a live selling show on Instagram or Facebook, from comment to UPI),
 `build-first-crm` (a first CRM from the business truth), `remotion-ffmpeg-video` (a first
@@ -53,6 +53,10 @@ claude plugin install build-first-crm@ashishpunj
 
 ```bash
 claude plugin install remotion-ffmpeg-video@ashishpunj
+```
+
+```bash
+claude plugin install simple-english@ashishpunj
 ```
 
 Then connect Supabase to Claude Code. The current command is on

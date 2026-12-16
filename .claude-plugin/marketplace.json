@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "ashishpunj",
-  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; a pinned copy of AminBlg/SimpleEnglish, MIT). One marketplace, seven installs.",
+  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). One marketplace, seven installs.",
   "owner": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"
@@ -81,7 +81,7 @@
     },
     {
       "name": "simple-english",
-      "description": "Short, plain replies (ASD-STE100 style): plain English, short sentences, one meaning for each word, active voice. A pinned, unchanged copy of AminBlg/SimpleEnglish 3.0.1 (MIT). Unofficial.",
+      "description": "Short, plain replies (ASD-STE100 style): plain English, short sentences, one meaning for each word, active voice. Adapted from AminBlg/SimpleEnglish 3.0.1 (MIT): lite and strict only. Unofficial.",
       "author": {
         "name": "AminBlg",
         "url": "https://github.com/AminBlg/SimpleEnglish"
