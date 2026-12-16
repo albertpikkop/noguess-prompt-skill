@@ -7,6 +7,9 @@ three versions), `churn-autopsy` (why customers leave, counted before it is fixe
 in your own Google Sheet; needs only the Google Drive and Sheets connector, signed in), `remotion-ffmpeg-video` (a first
 video). Do these steps once, in order.
 
+Only want the Google Sheets CRM (`build-first-crm-sheets`)? It needs no Node.js, no Supabase and
+no host: connect Google Drive and Sheets in your app, then install the skill.
+
 ## Everyone
 
 1. **Node.js**, the LTS version from nodejs.org (the Windows installer or the Mac package).

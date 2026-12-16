@@ -14,7 +14,7 @@ are views for the owner: read them if useful, never write to them. Work out list
 |---|---|---|
 | A | Date | day/month/year, for example 05/01/2027 |
 | B | Name | text |
-| C | Phone | text; a number starting with + gets a leading apostrophe |
+| C | Phone | text, always with a leading apostrophe |
 | D | Came from | WhatsApp, Phone call, Walk-in, Instagram, Facebook, Google, Meta ad, Referral, Other |
 | E | What they want | text |
 | F | Value (Rs) | number; empty if unknown |
@@ -30,31 +30,59 @@ are views for the owner: read them if useful, never write to them. Work out list
 | A to C | Customer, Phone, Bill no. | text; never make up a bill number |
 | D, E | Bill date, Due date | day/month/year |
 | F, G | Bill amount (Rs), Received (Rs) | numbers |
-| H | Balance (auto) | never write; skip it (send null) or write A to G and I to K separately |
+| H | Balance (auto) | never write; write A to G and I to K as two separate ranges |
 | I, J | Next follow-up, Last reminder sent | day/month/year |
 | K | Notes | text |
 | L | (auto) | never write |
 
+## Choosing an empty row
+
+A row is empty only when every cell you may write in it is empty: Enquiries A to I; Dues A to G
+and I to K. Read all of them for rows 2 to 1001. A row with anything in it is taken.
+
+- **No WhatsApp link:** use the first empty row.
+- **A WhatsApp link is used** (the owner says so, or any Notes start with `WhatsApp link:`):
+  in Enquiries use the **sixth** empty row from the top. The link fills the first empty row at
+  any moment, and this keeps you out of its way. The rows you skip fill up later.
+- Read the chosen row again just before writing. If it is no longer empty, choose again.
+- No empty row left: stop and tell the owner the sheet is full.
+
 ## Writing
 
-- **First empty row:** read A2:B1001. It is the first row where both are empty.
-- Read that row again just before writing: a WhatsApp link may have filled it meanwhile.
-- Write an exact range such as `Enquiries!A7:I7`. Never append, insert or delete rows.
-- The values are read as if typed: a date string becomes a date, and `=...`, `+...`, `-...`
-  or `@...` becomes a formula. Put an apostrophe in front of such text.
-- To empty a row, write empty strings to A to I only, so the formulas stay.
+- Write an exact range such as `Enquiries!A7:I7`, or only the cells that change. Never append,
+  insert or delete rows. A Dues row is two writes: `A7:G7` and `I7:K7`.
+- The values are read as if typed: a date string becomes a date, `09876...` loses its zero, and
+  `=...`, `+...`, `-...` or `@...` becomes a formula. Turn tabs and line breaks into spaces, and
+  put an apostrophe in front of every phone number and of text starting with a digit, `=`, `+`,
+  `-` or `@`. Dates and amounts in their own columns get no apostrophe. This holds for text the owner passes on from a customer too.
+- Read the row back after writing. If it is not what you wrote, stop and show both.
+
+## Emptying a row
+
+Only after a yes to the exact row. Write empty strings to **Enquiries A to I**, or **Dues A to G
+and I to K**. Never H, J (Enquiries) or L, so the formulas stay.
 
 ## Rows a WhatsApp link wrote
 
 Their Notes start with `WhatsApp link:`. The link finds its row by that exact text to update
-the last message time. Change Status, dates and other columns freely. Change these Notes only
-if the owner asks, and say the link will then stop updating that row.
+the last message time. Change Status, dates and other columns freely. Do not change these Notes
+or empty such a row unless the owner asks, and say first: the link will stop updating it, and
+will not add that person again.
 
 ## A new sheet, only when the owner has none
 
-Tabs `Enquiries` and `Dues` with the headers above, locale India, time zone India. In
-`Dues!H2`, copied down to H1001:
+Tabs `Enquiries` and `Dues`, locale India, time zone India, with these headers in row 1:
+
+```text
+Enquiries A1:I1  Date | Name | Phone | Came from | What they want | Value (Rs) | Status | Next follow-up | Notes
+Dues A1:K1       Customer | Phone | Bill no. | Bill date | Due date | Bill amount (Rs) | Received (Rs) | Balance (auto) | Next follow-up | Last reminder sent | Notes
+```
+
+In `Dues!H2`, copied down to H1001:
 
 ```text
 =IF(AND(TRIM(F2&"")="",TRIM(G2&"")=""),"",IFERROR(VALUE(F2)-IF(TRIM(G2&"")="",0,VALUE(G2)),"Fix amount"))
 ```
+
+The (auto) columns J, K and L of the kit's file only feed its Today and Daily report tabs. A new
+sheet has none of these, and this skill does not need them.
