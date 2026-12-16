@@ -100,7 +100,7 @@ After: Get the API key from the dashboard, under Settings. Then configure the cl
 Put the instruction before the explanation. Use the same pattern for destructive CLI flags and migrations that you cannot undo.
 
 Before: Note that data loss may occur in some circumstances if the destructive flag happens to be enabled when running against production.
-After: CAUTION: Do not use the `--force` flag against production. The flag deletes rows that do not match the source.
+After: CAUTION: If the destructive flag is enabled when you run against production, data loss may occur in some circumstances.
 
 ### Section 8: Punctuation and word count (Rules 8.1-8.7)
 
@@ -128,6 +128,8 @@ Dashes (a rule of this skill, not of the standard): an em-dash (`—`) splices t
 General recommendations: keep "that" (GR-1), primary verb first and the tool after "with" (GR-2: "Fetch the URL with curl"), clear pronoun referents (GR-3), "this + noun" (GR-4), inclusive language (GR-7). GR-6: "e.g." → "for example", "i.e." → "that is", delete "etc." and name the items.
 
 ### The modal ladder
+
+These replacements are for text that you write new. For a source text, "What Wins Over Every Rule Here" in SKILL.md comes first: where a replacement would change strength or certainty, keep the source word and report a rule conflict.
 
 | You wrote | Write instead |
 |---|---|

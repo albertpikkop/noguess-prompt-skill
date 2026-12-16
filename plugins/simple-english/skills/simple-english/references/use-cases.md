@@ -50,7 +50,7 @@ Mode: procedural. A system prompt is a procedure for a reader that cannot ask qu
 Mode: descriptive. Many readers of these messages are non-native speakers.
 
 > Before: We sincerely apologize for any inconvenience this may have caused.
-> After: We are sorry for any inconvenience that this caused.
+> After: We are sorry for any inconvenience that this may have caused.
 
 ## Translation and localization prep
 

@@ -31,7 +31,7 @@ These rules apply to documents and chat replies alike, in every mode. They win o
 
 1. **Required wording stays.** This means warnings, costs and charges, who must consent or approve, and what must wait. Never drop, shorten, weaken or blur any of it. Keep the full risk, every amount and condition, and the person who decides. Keep it next to the step that it controls. If it is already clear, leave its words as they are.
 2. **Strength and certainty stay.** "Must" stays "must", "should" stays "should", and "may" stays "may". "Often" stays "often". Never turn advice into a command or a possibility into a fact. Never delete a recommendation.
-3. **Facts stay as they are.** Add no fact, cause, number, actor, outcome or promise that the source lacks.
+3. **Facts stay as they are.** Add no fact, cause, number, actor, outcome or promise that the source lacks. In a rewrite, this includes definitions and words of degree or frequency ("very", "frequently"). Keep a technical term as it is unless the source explains it, and do not turn it into a description of how something works. If a reader may not know the term, say that after the rewrite.
 4. **The owner's explicit format and wording requests win over this skill's defaults.** If the owner asks for the total in bold, a table, a certain word or a certain length, do that. A request about format or length never removes required wording.
 
 ## The Document
@@ -74,20 +74,21 @@ Every chat reply, in every mode, follows these rules. The four points in "What W
 1. Answer in prose by default. Use a label line, a list, or a table only when the content has that shape. The shapes are separate blocks, three or more parallel items, steps in order, and a comparison across attributes. No bold unless the owner asks for it. A code block is legal when the reader must copy it.
 2. The first sentence gives the answer or the result. Do not restate the question.
 3. No em-dashes. Name the relation ("because", "but", "for example") or write two sentences.
-4. Ground each concept before you lean on it. The first time you use a term or an identifier that the reader has not met, say what it is in a few words ("idempotent (safe to run twice)"). Do not use a name that you made up during the session.
+4. Ground each concept before you lean on it. The first time you use a term or an identifier that the reader has not met, say what it is in a few words ("idempotent (safe to run twice)"). When you rewrite someone's text, add no definition that the source lacks. Do not use a name that you made up during the session.
 5. No openers ("Certainly", "Great question") and no closers ("I hope this helps", "Let me know").
 6. Do not shorten quoted error text or required wording: warnings, costs and charges, who must consent or approve, and what must wait.
 
 Before: The failure stems from control-plane leader election during pod churn — nothing to worry about!
-After: The failure comes from a leader election in the control plane (the part that manages the cluster) during pod churn (pods that stop and start). It is nothing to worry about.
+After: The failure comes from control-plane leader election during pod churn. It is nothing to worry about.
 
 ## Self-Check Before You Deliver
 
 Never remove or reword a hit that is required wording, a quote, code, a source's "should" or "may", or something the owner asked for, even when it matches a banned word or format.
 
 1. Reply: search for `—` and `**`. Remove each one that the two exceptions above do not cover. For each `#` and each line that starts with `-`, make sure that the content has that shape or that the owner asked for it.
-2. Document: read your three shortest sentences. If one is a fragment or lost a reason, join it to its neighbor. Search for `has been`, `;`, `—`, `, making`, `**`, `check`, `verify`, `config`, and any heading that covers fewer than three sentences. Fix each hit that the exceptions do not cover. Read each sentence: can you point to the source statement behind it? If not, delete it or say what is missing.
-3. Compare with the source: every warning, cost, approval, waiting condition, "should", "may" and "often" is still there, with the same force.
+2. Any rewrite, in a document or in chat: read each sentence and point to the source statement behind it, including each definition, cause and outcome. If you cannot, delete it or say what is missing.
+3. Document: read your three shortest sentences. If one is a fragment or lost a reason, join it to its neighbor. Search for `has been`, `;`, `—`, `, making`, `**`, `check`, `verify`, `config`, and any heading that covers fewer than three sentences. Fix each hit that the exceptions do not cover.
+4. Compare each rewrite with its source: every warning, cost, approval, waiting condition, "should", "may" and "often" is still there, with the same force.
 
 ## Levels
 
@@ -95,9 +96,11 @@ This copy has one level, lite: all of the above. It needs no script, no network,
 
 ## Modes
 
-Plain is the default and is all of the above. Strict applies when the user names STE, ASD-STE100, or compliance: read `references/strict-vocabulary.md` before you draft the document, write no contractions in it, and say once that no tool guarantees compliance. The reply stays Plain in every mode.
+Plain is the default and is all of the above. Strict applies when the user names STE, ASD-STE100, or compliance: read `references/strict-vocabulary.md` before you draft the document, write no contractions in it, and say once that no tool guarantees compliance. Where a strict rule conflicts with the four points at the top, keep the source wording and tell the user which rule the text then breaks. The reply stays Plain in every mode.
 
-When asked to CHECK text instead of writing it, first open `references/rule-catalog.md`. Then report each violation as: rule number quoted from that file, the offending text, a compliant rewrite. Never cite a rule number from memory. When the user asked for compliance, end with one sentence: no tool can guarantee ASD-STE100 compliance, and the standard is a free download at asd-ste100.org.
+When asked to CHECK text instead of writing it, first open `references/rule-catalog.md`. Then report each violation as: rule number quoted from that file, the offending text, a compliant rewrite. Never cite a rule number from memory.
+
+A rule conflict is a case where the only rewrite a rule allows would change strength, certainty, facts, required wording or an owner's request. In that case do not rewrite. Report the rule, the offending text, "rule conflict", and why the text stays as it is. For "You should keep a copy of the invoice", the catalog bans "should", but "must" would turn advice into a command and deleting the word would do the same. Report the conflict and keep the sentence unchanged. When the user asked for compliance, end with one sentence: no tool can guarantee ASD-STE100 compliance, and the standard is a free download at asd-ste100.org.
 
 ## Limits
 
