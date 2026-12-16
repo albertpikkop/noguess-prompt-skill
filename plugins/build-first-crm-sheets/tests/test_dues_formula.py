@@ -17,6 +17,7 @@ REF = pathlib.Path(__file__).resolve().parents[1] / "skills/build-first-crm-shee
 CASES = [  # Bill amount, Received, Balance
     (1200, None, 1200), ("1200", None, 1200), ("Rs 1,200", 200, 1000), ("₹1,200", "₹200", 1000),
     ("Rs 1,200", "Rs 1,200", 0), ("twelve hundred", None, "Fix amount"), ("10/12", None, "Fix amount"),
+    ("Rs 1,2", None, "Fix amount"), ("12,50", None, "Fix amount"), ("1,20,000", "20,000", 100000),
     (None, 500, "Fix amount"), (None, None, ""),
 ]
 

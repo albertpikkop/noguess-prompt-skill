@@ -8,7 +8,8 @@ in your own Google Sheet; needs only the Google Drive and Sheets connector, sign
 video). Do these steps once, in order.
 
 Only want the Google Sheets CRM (`build-first-crm-sheets`)? It needs no Node.js, no Supabase and
-no host: connect Google Drive and Sheets in your app, then install the skill.
+no host: connect Google Drive and Google Sheets in your app (both), then install the skill. In ChatGPT, if your plan
+offers Skills, upload the skill folder, reference file included (not tried).
 
 ## Everyone
 

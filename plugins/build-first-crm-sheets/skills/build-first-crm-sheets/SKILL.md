@@ -67,20 +67,23 @@ tools you really have; a connected Drive alone does not prove you can write cell
 was tried with Claude's Google Sheets connector. It was not tried in ChatGPT or Codex, so
 there, say that and rely on Stage 2.
 
+Your write must read values **as typed**, the way the sheet reads a keyboard (Google calls
+this `USER_ENTERED`). If your tool lets you choose, choose it. Stage 2 proves it. A tool that
+can only write raw values is not used for writing here: the owner types instead.
+
 If it is missing, give the one step: "Connect Google Drive in your app's connectors or
 plugins, sign in with your business Google account, then say done." If your agent can read
 the sheet but has no action that writes cells, say so plainly. Then the owner types: give one
-cell per line, as `B12: Asha`, with the apostrophe where rule 6 needs it. Never give a whole
-row as one line to paste. Do not claim anything was saved.
-
-Before you read any customer row, say once: what you read from the sheet, including customer
-names and numbers, is processed by the AI provider the owner is using.
+cell per line, as `B12: Asha`, with the apostrophe where rule 6 needs it, and dates and
+amounts checked as in the reference. Never give a whole row as one line to paste. Do not claim anything was saved.
 
 ## Stage 1: find the sheet
 
 1. If `BUSINESS-TRUTH.md` names a sheet under What exists now, offer that one. Otherwise ask
-   for the sheet's link or name. Either way, say the file name and, if you can see it, the
-   Google account, and get a yes before you read it.
+   for the sheet's link or name. Then ask one question and wait for a yes: "I will open
+   [file name] in [Google account, if you can see it]. What I read there, including customer
+   names and numbers, is processed by the company that runs this AI. Shall I?" Read nothing
+   in the file before that yes.
 2. Read the tab names and the first row of `Enquiries` and `Dues`. They must match
    `references/sheet-contract.md`. If they differ, say which column differs and stop; do not
    rearrange the owner's sheet.
@@ -88,8 +91,9 @@ names and numbers, is processed by the AI provider the owner is using.
    locale, check it. If not, ask the owner to check File, Settings: locale India, time zone
    India.
 4. No sheet yet: ask whether they were given an `enquiry-sheet.xlsx` (upload it to Drive,
-   then File, Save as Google Sheets). If not, offer to make one exactly as in the reference,
-   and wait for a yes.
+   then File, Save as Google Sheets). If not, offer to make one as the reference says, and
+   wait for a yes. If your tools cannot do all of it, give the owner the steps they must do
+   by hand; do not call a half-made sheet ready.
 
 Read `BUSINESS-TRUTH.md` if it exists (`noguess` and `business-blueprint` write it) and ask
 nothing it already answers.
@@ -97,13 +101,20 @@ nothing it already answers.
 ## Stage 2: prove it
 
 Before the first real use, after a yes, test both tabs. Choose each row as the reference says.
+Use a name nobody else would type: `TEST delete me` plus four letters you pick, for example
+`TEST delete me QZKV`.
 
-1. Enquiries: write Date `25/01/2027`, Name `TEST delete me`, Status `New`. Read it back: it
-   must be a date, 25 January 2027, not plain text.
-2. Dues: write Customer `TEST delete me`, Bill amount 1000, Received 400. Balance (H) must
-   read 600 without you writing it.
-3. Read both rows again. Only if they still say `TEST delete me`, empty the cells you may
-   write (the reference lists them).
+1. Enquiries: write Date `25/01/2027`, that name, Phone `'0123`, Status `New`. Read it back.
+   The date must be 25 January 2027 and a real date: if your tool shows the cell type, check
+   it; if not, ask the owner whether it sits on the right of the cell (plain text sits on the
+   left). Phone must read `0123` with no apostrophe showing. An apostrophe that shows means
+   your tool writes raw: stop writing and let the owner type.
+2. Dues: write that name, Bill amount 1000, Received 400. Balance (H) must read 600 without
+   you writing it. If row 1001 is empty, do the same there, so you know the formula reaches
+   the end.
+3. Clean up. Read each test row again, all the cells you may write. Empty it only if every
+   cell is exactly what you wrote and the rest are still empty, and empty only the cells you
+   wrote. If anything else changed, leave the row and tell the owner.
 
 Report `met` or `not met` for each. Do not call the CRM ready if one is not met.
 
@@ -129,8 +140,11 @@ today's date in India; if you are not sure, ask.
 - **Unpaid bill.** Add it to Dues. Balance is the sheet's job.
 - **Payment.** Find the one bill. If the customer has more than one, ask which. Ask whether
   the amount is a new payment or the total received so far. Show Received now, Received
-  after and the Balance after, get a yes, and write only G. If a write fails or you cannot
-  tell, read G before trying again, so a payment is not counted twice.
+  after and the Balance after, and get a yes. Just before writing, read that row again: if
+  the customer, bill, amount or Received is not what you showed, stop and show it again.
+  Write only G, the new total. If the write fails or you cannot tell, read G: it shows the
+  new total, so it is done; it shows the old value, so write the same new total once more;
+  anything else, stop and ask the owner. Never add the payment a second time.
 - **Who owes money.** Every bill with a balance above zero. First set aside any whose Next
   follow-up (Dues I) is a date after today: list them as "given more time until [date]" and do
   not remind them, even if overdue. A blank or unreadable Next follow-up sets nothing aside.
@@ -141,7 +155,7 @@ today's date in India; if you are not sure, ask.
   language, only facts from their row, no discount or threat you were not told. Number them.
   The owner sends.
 - **Clean up.** Show personal chats or duplicates you found. Empty a row only after a yes,
-  as the reference says.
+  as the reference says, and only if the row still reads as you showed it.
 - **Daily summary.** New, open, due today, total pending, and what cannot be read.
 
 After every write, read the row back and say what is now in it. If the read does not match,

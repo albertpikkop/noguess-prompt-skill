@@ -58,20 +58,33 @@ A row is empty only when every cell you may write in it is empty: Enquiries A to
 and I to K. Read all of them for rows 2 to 1001. A row with anything in it is taken.
 
 - **No WhatsApp link:** use the first empty row.
-- **A WhatsApp link is used** (the owner says so, or any Notes start with `WhatsApp link:`):
-  in Enquiries use the **sixth** empty row from the top. The link fills the first empty row at
-  any moment, and this keeps you out of its way. The rows you skip fill up later.
+- **A WhatsApp link is used** (the owner says so, or any Notes start with `WhatsApp link:`;
+  if you do not know, ask): in Enquiries use the **last** empty row of the sheet, row 1001
+  first, then 1000, and so on. The link always takes the first empty row from the top, so the
+  two of you work from opposite ends. Tell the owner the row number: it sits at the bottom of
+  the tab, and the Today tab lists it like any other row.
+- With a link, if fewer than 20 rows are empty, do not write a new enquiry: say the sheet is
+  nearly full, and that rows remain but cannot be taken safely while the link runs. The owner
+  starts a new sheet, or switches the link off first.
 - Read the chosen row again just before writing. If it is no longer empty, choose again.
 - No empty row left: stop and tell the owner the sheet is full.
 
 ## Writing
 
 - Write an exact range such as `Enquiries!A7:I7`, or only the cells that change. Never append,
-  insert or delete rows. A Dues row is two writes: `A7:G7` and `I7:K7`.
+  insert or delete rows. A Dues row is two writes: `A7:G7` and `I7:K7`. If the second one fails,
+  read the row: when `A7:G7` hold exactly what you wrote and `I7:K7` are empty, write `I7:K7`
+  only. Never start a second row for the same bill.
+- Write values as typed (`USER_ENTERED`), never raw.
 - The values are read as if typed: a date string becomes a date, `09876...` loses its zero, and
   `=...`, `+...`, `-...` or `@...` becomes a formula. Turn tabs and line breaks into spaces, and
   put an apostrophe in front of every phone number and of text starting with a digit, `=`, `+`,
   `-` or `@`. Dates and amounts in their own columns get no apostrophe. This holds for text the owner passes on from a customer too.
+- A date column takes only day/month/year in digits. An amount column takes only a number:
+  digits and at most one decimal point. Take `Rs`, `₹` and commas off yourself, and only when
+  the commas group thousands or lakhs (`1,200`, `1,20,000`). Anything else, such as `12,50`,
+  `about 500` or text starting with `=`, is not written: ask the owner, or keep it in Notes.
+  The same checks apply when the owner types it by hand.
 - Read the row back after writing. If it is not what you wrote, stop and show both.
 
 ## Emptying a row
@@ -88,6 +101,11 @@ will not add that person again.
 
 ## A new sheet, only when the owner has none
 
+This needs tools that can create tabs, set the locale and time zone, give both tabs rows down to 1001 and write
+formulas. Where one is missing, the owner does that step by hand (File, Settings for locale and time zone; adding rows;
+pasting the formula in `H2` and dragging it down). Writing the formula into `H2:H1001` of a sheet you have just made is
+the one time H is written.
+
 Tabs `Enquiries` and `Dues`, locale India, time zone India, with these headers in row 1:
 
 ```text
@@ -98,10 +116,11 @@ Dues A1:K1       Customer | Phone | Bill no. | Bill date | Due date | Bill amoun
 In `Dues!H2`, copied down to H1001:
 
 ```text
-=IF(AND(TRIM(F2&"")="",TRIM(G2&"")=""),"",IFERROR(IF(ISNUMBER(F2),F2,IF(SUMPRODUCT(--ISNUMBER(SEARCH({0,1,2,3,4,5,6,7,8,9},F2&"")))=0,VALUE("?"),VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR",""),",","")," ",""),CHAR(160),""),"/","?"),"-","?"),"%","?"),":","?"))))-IF(TRIM(G2&"")="",0,IF(ISNUMBER(G2),G2,IF(SUMPRODUCT(--ISNUMBER(SEARCH({0,1,2,3,4,5,6,7,8,9},G2&"")))=0,VALUE("?"),VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR",""),",","")," ",""),CHAR(160),""),"/","?"),"-","?"),"%","?"),":","?"))))),"Fix amount"))
+=IF(AND(TRIM(F2&"")="",TRIM(G2&"")=""),"",IFERROR(IF(ISNUMBER(F2),F2,IF(SUMPRODUCT(--ISNUMBER(SEARCH({0,1,2,3,4,5,6,7,8,9},F2&"")))=0,VALUE("?"),IF(IF(ISNUMBER(SEARCH(",",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))),LEN(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")))-SEARCH("~",SUBSTITUTE(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")),",","~",LEN(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")))-LEN(SUBSTITUTE(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")),",",""))))=3,TRUE),VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),",",""),"/","?"),"-","?"),"%","?"),":","?")),VALUE("?"))))-IF(TRIM(G2&"")="",0,IF(ISNUMBER(G2),G2,IF(SUMPRODUCT(--ISNUMBER(SEARCH({0,1,2,3,4,5,6,7,8,9},G2&"")))=0,VALUE("?"),IF(IF(ISNUMBER(SEARCH(",",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))),LEN(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")))-SEARCH("~",SUBSTITUTE(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")),",","~",LEN(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")))-LEN(SUBSTITUTE(IFERROR(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),SEARCH(".",SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""))-1),SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),"")),",",""))))=3,TRUE),VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR","")," ",""),CHAR(160),""),",",""),"/","?"),"-","?"),"%","?"),":","?")),VALUE("?"))))),"Fix amount"))
 ```
 
-It reads plain numbers, `Rs 1,200` and `₹1,200`. Worked example:
+It reads plain numbers, `Rs 1,200`, `₹1,200` and `1,20,000`. A comma in the wrong place (`Rs 1,2`, `12,50`) says
+`Fix amount`. Worked example:
 
 | Bill amount (F) | Received (G) | Balance (H) |
 |---|---|---|
@@ -109,6 +128,7 @@ It reads plain numbers, `Rs 1,200` and `₹1,200`. Worked example:
 | Rs 1,200 | 200 | 1000 |
 | ₹1,200 | ₹200 | 1000 |
 | twelve hundred | (blank) | Fix amount |
+| Rs 1,2 | (blank) | Fix amount |
 
 The (auto) columns J, K and L of the kit's file only feed its Today and Daily report tabs. A new
 sheet has none of these, and this skill does not need them.
