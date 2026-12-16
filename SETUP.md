@@ -1,9 +1,10 @@
 # Day one: setting up a student's machine
 
-Six skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
+Seven skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
 three versions), `churn-autopsy` (why customers leave, counted before it is fixed),
 `live-shopping` (a live selling show on Instagram or Facebook, from comment to UPI),
-`build-first-crm` (a first CRM from the business truth), `remotion-ffmpeg-video` (a first
+`build-first-crm` (a first CRM from the business truth), `build-first-crm-sheets` (a first CRM
+in your own Google Sheet; needs only the Google Drive and Sheets connector, signed in), `remotion-ffmpeg-video` (a first
 video). Do these steps once, in order.
 
 ## Everyone
@@ -49,6 +50,10 @@ claude plugin install live-shopping@ashishpunj
 
 ```bash
 claude plugin install build-first-crm@ashishpunj
+```
+
+```bash
+claude plugin install build-first-crm-sheets@ashishpunj
 ```
 
 ```bash

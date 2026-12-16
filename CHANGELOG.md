@@ -1,5 +1,17 @@
 # Changelog
 
+## build-first-crm-sheets v0.1.0, 16 December 2026
+
+New skill beside build-first-crm, which is unchanged. The database is a Google Sheet in the
+owner's own Drive, read and written through the agent's Google connector. No server, no
+keys, no public page. It drafts messages and never sends them.
+
+Checked live on a throwaway sheet through Claude's Google Sheets connector: an append action
+inserts a row without the formulas, so the skill writes exact ranges only; customer text
+starting with = runs as a formula unless it has a leading apostrophe; skipping the balance
+column keeps its formula. Not tried: ChatGPT or Codex, and a full run of the skill by a
+fresh agent.
+
 ## business-blueprint v0.2.0, 8 October 2026
 
 The ten questions, reworded for the two people who answer them. Students with a salary

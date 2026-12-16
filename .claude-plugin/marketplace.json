@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "ashishpunj",
-  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), remotion-ffmpeg-video (a first video). One marketplace, six installs.",
+  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video). One marketplace, seven installs.",
   "owner": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"
@@ -64,6 +64,17 @@
       },
       "category": "productivity",
       "homepage": "https://github.com/albertpikkop/first-crm-skill"
+    },
+    {
+      "name": "build-first-crm-sheets",
+      "description": "A first CRM with Google Sheets in your own Drive as the database: enquiries, follow-ups, unpaid bills and message drafts, through the Google connector. No server, no keys, nothing sent automatically.",
+      "author": {
+        "name": "Ashish Punj",
+        "url": "https://ashishpunj.com"
+      },
+      "source": "./plugins/build-first-crm-sheets",
+      "category": "productivity",
+      "homepage": "https://github.com/albertpikkop/noguess-prompt-skill"
     },
     {
       "name": "remotion-ffmpeg-video",
