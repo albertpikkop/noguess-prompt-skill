@@ -35,6 +35,23 @@ are views for the owner: read them if useful, never write to them. Work out list
 | K | Notes | text |
 | L | (auto) | never write |
 
+## Who to remind about money
+
+The same rule as the kit's Today tab. Remind a bill only when all are true: Balance above zero,
+Due date today plus 2 days or earlier, and Next follow-up blank, unreadable, or not after today.
+
+Worked example, today 07/01/2027:
+
+| Customer | Balance | Due date | Next follow-up | Say |
+|---|---|---|---|---|
+| Farhan | 13000 | 25/12/2026 | (blank) | overdue, remind |
+| Gita | 7500 | 12/01/2027 | (blank) | due later, no reminder |
+| Isha | 9000 | 05/01/2027 | 10/01/2027 | given more time until 10 January, no reminder |
+| Jyoti | 2600 | 08/01/2027 | 07/01/2027 | due within 2 days, remind |
+| Hari | 0 | 30/12/2026 | (blank) | paid, leave out |
+
+Total pending is 32100: all bills with a balance, Isha's too.
+
 ## Choosing an empty row
 
 A row is empty only when every cell you may write in it is empty: Enquiries A to I; Dues A to G
@@ -81,8 +98,17 @@ Dues A1:K1       Customer | Phone | Bill no. | Bill date | Due date | Bill amoun
 In `Dues!H2`, copied down to H1001:
 
 ```text
-=IF(AND(TRIM(F2&"")="",TRIM(G2&"")=""),"",IFERROR(VALUE(F2)-IF(TRIM(G2&"")="",0,VALUE(G2)),"Fix amount"))
+=IF(AND(TRIM(F2&"")="",TRIM(G2&"")=""),"",IFERROR(IF(ISNUMBER(F2),F2,IF(SUMPRODUCT(--ISNUMBER(SEARCH({0,1,2,3,4,5,6,7,8,9},F2&"")))=0,VALUE("?"),VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(F2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR",""),",","")," ",""),CHAR(160),""),"/","?"),"-","?"),"%","?"),":","?"))))-IF(TRIM(G2&"")="",0,IF(ISNUMBER(G2),G2,IF(SUMPRODUCT(--ISNUMBER(SEARCH({0,1,2,3,4,5,6,7,8,9},G2&"")))=0,VALUE("?"),VALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(UPPER(G2),"₹",""),"INR",""),"RS.",""),"RS",""),"/-","")," DR",""),",","")," ",""),CHAR(160),""),"/","?"),"-","?"),"%","?"),":","?"))))),"Fix amount"))
 ```
+
+It reads plain numbers, `Rs 1,200` and `₹1,200`. Worked example:
+
+| Bill amount (F) | Received (G) | Balance (H) |
+|---|---|---|
+| 1200 | (blank) | 1200 |
+| Rs 1,200 | 200 | 1000 |
+| ₹1,200 | ₹200 | 1000 |
+| twelve hundred | (blank) | Fix amount |
 
 The (auto) columns J, K and L of the kit's file only feed its Today and Daily report tabs. A new
 sheet has none of these, and this skill does not need them.

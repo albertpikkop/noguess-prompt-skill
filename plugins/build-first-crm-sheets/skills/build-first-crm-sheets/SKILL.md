@@ -131,9 +131,13 @@ today's date in India; if you are not sure, ask.
   the amount is a new payment or the total received so far. Show Received now, Received
   after and the Balance after, get a yes, and write only G. If a write fails or you cannot
   tell, read G before trying again, so a payment is not counted twice.
-- **Who owes money.** Every bill with a balance above zero, in four groups: overdue, due
-  within 2 days, due later, no due date. Also list balances that say `Fix amount`.
-- **Draft messages.** For each name on today's list: at most 40 words, the person's own
+- **Who owes money.** Every bill with a balance above zero. First set aside any whose Next
+  follow-up (Dues I) is a date after today: list them as "given more time until [date]" and do
+  not remind them, even if overdue. A blank or unreadable Next follow-up sets nothing aside.
+  Group the rest: overdue, due within 2 days, due later, no due date. Also list balances that
+  say `Fix amount`. Total pending counts every bill. Worked example in the reference.
+- **Draft messages.** For each name on today's list (payments: only the overdue and due
+  within 2 days groups): at most 40 words, the person's own
   language, only facts from their row, no discount or threat you were not told. Number them.
   The owner sends.
 - **Clean up.** Show personal chats or duplicates you found. Empty a row only after a yes,

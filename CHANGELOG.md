@@ -2,6 +2,9 @@
 
 ## build-first-crm-sheets v0.1.0, 16 December 2026
 
+Who owes money honours Dues Next follow-up, and the new-sheet Balance formula reads amounts
+typed with Rs or ₹.
+
 New skill beside build-first-crm, which is unchanged. The database is a Google Sheet in the
 owner's own Drive, read and written through the agent's Google connector. No server, no
 keys, no public page. It drafts messages and never sends them.
