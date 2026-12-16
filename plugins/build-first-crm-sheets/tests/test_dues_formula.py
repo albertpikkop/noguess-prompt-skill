@@ -18,7 +18,10 @@ CASES = [  # Bill amount, Received, Balance
     (1200, None, 1200), ("1200", None, 1200), ("Rs 1,200", 200, 1000), ("₹1,200", "₹200", 1000),
     ("Rs 1,200", "Rs 1,200", 0), ("twelve hundred", None, "Fix amount"), ("10/12", None, "Fix amount"),
     ("Rs 1,2", None, "Fix amount"), ("12,50", None, "Fix amount"), ("1,20,000", "20,000", 100000),
-    (None, 500, "Fix amount"), (None, None, ""),
+    ("1,2,000", None, "Fix amount"), ("12,000", None, 12000), ("1,20,000", None, 120000),
+    ("1,00,00,000", None, 10000000), ("120,000", None, 120000), ("12,000.50", None, 12000.5),
+    ("1,23,45", None, "Fix amount"), (",500", None, "Fix amount"), ("1,000.5,0", None, "Fix amount"),
+    (1000, "1,2,0", "Fix amount"), (None, 500, "Fix amount"), (None, None, ""),
 ]
 
 

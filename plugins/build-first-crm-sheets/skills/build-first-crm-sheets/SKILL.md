@@ -54,6 +54,10 @@ wrote in; column names and [PENDING] stay in English. No em-dashes in text you w
    makes dates or runs a formula.
 7. Never invent a name, number, amount, date or price. Unknown stays empty, and you say so.
 8. Nothing is sent to customers by you.
+9. No customer data goes into a sheet other people can open. Before the first write of a
+   customer's details in a conversation, the sharing check in Stage 1 must pass.
+10. A due comes only from a bill the owner supplies or confirms. WhatsApp is never a source for
+    dues, and a quoted price is not money owed.
 
 ## Stage 0: the connector, before the business
 
@@ -95,6 +99,15 @@ amounts checked as in the reference. Never give a whole row as one line to paste
    wait for a yes. If your tools cannot do all of it, give the owner the steps they must do
    by hand; do not call a half-made sheet ready.
 
+5. Sharing check, before any customer data is written, whether you write it or the owner types
+   it from your list. Ask the owner to open the sheet's Share button and tell you two things:
+   what **General access** says, and every name under **People with access**. Both must be
+   confirmed: General access is `Restricted`, and the list has only the owner and people the
+   owner says should see customer names, numbers and money. If either is wrong, or the owner
+   has not answered, do not write customer data and do not give cells to type: say what to
+   change (General access to Restricted, remove the extra person) and ask again. If a WhatsApp
+   link is writing to this sheet, tell the owner to switch it off until this is right.
+
 Read `BUSINESS-TRUTH.md` if it exists (`noguess` and `business-blueprint` write it) and ask
 nothing it already answers.
 
@@ -118,10 +131,9 @@ Use a name nobody else would type: `TEST delete me` plus four letters you pick, 
 
 Report `met` or `not met` for each. Do not call the CRM ready if one is not met.
 
-Then ask the owner to check that the sheet's Share setting is Restricted. Ask: "Shall I note
-the sheet's name and link in `BUSINESS-TRUTH.md`, so I find it next time?" Only after a yes,
-write it there under What exists now, or, if you cannot write files, give the owner the line.
-If sharing is not Restricted, note the name only.
+Then ask: "Shall I note the sheet's name and link in `BUSINESS-TRUTH.md`, so I find it next
+time?" Only after a yes, write it there under What exists now, or, if you cannot write files,
+give the owner the line. If the sharing check has not passed, note the name only.
 
 ## Stage 3: every day
 
@@ -137,14 +149,21 @@ today's date in India; if you are not sure, ask.
   If that row is Won or Lost, it is a new one. A new one goes in an empty row chosen as the reference says.
 - **What happened.** Write only the cells that change, usually Status and Next follow-up.
   Leave `WhatsApp link:` Notes exactly as they are.
-- **Unpaid bill.** Add it to Dues. Balance is the sheet's job.
+- **Unpaid bill.** Only from bill details the owner gives you or confirms: who owes, the amount
+  billed, what has already come in, and the bill number and dates if there are any. Show them,
+  get a yes, then add it to Dues. Never take a due from a WhatsApp message, an enquiry row, its
+  Notes or its Value (Rs), or a quotation: a quoted price is not money owed. If that is all there
+  is, ask "Have you billed them? How much, and how much has come in?" Balance is the sheet's job.
 - **Payment.** Find the one bill. If the customer has more than one, ask which. Ask whether
   the amount is a new payment or the total received so far. Show Received now, Received
-  after and the Balance after, and get a yes. Just before writing, read that row again: if
-  the customer, bill, amount or Received is not what you showed, stop and show it again.
-  Write only G, the new total. If the write fails or you cannot tell, read G: it shows the
-  new total, so it is done; it shows the old value, so write the same new total once more;
-  anything else, stop and ask the owner. Never add the payment a second time.
+  after and the Balance after, and get a yes. The bill is known by what is in it, not by its row
+  number: Customer, Bill no., Bill date and Bill amount. Just before writing, read A to G of
+  that row: if any of those, or Received, is not what you showed, write nothing, find the bill
+  again and show it again. Write only G, the new total. If the write fails or you cannot tell,
+  and before you say it worked, read A to G of the row again. Same bill and G shows the new
+  total: it is done. Same bill and G shows the old value: write the same new total once more.
+  A different bill, or any other value: stop, write nothing, and ask the owner. Never add the
+  payment a second time. Worked example in the reference.
 - **Who owes money.** Every bill with a balance above zero. First set aside any whose Next
   follow-up (Dues I) is a date after today: list them as "given more time until [date]" and do
   not remind them, even if overdue. A blank or unreadable Next follow-up sets nothing aside.
