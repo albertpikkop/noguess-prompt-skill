@@ -25,23 +25,30 @@ metadata:
 
 Write plain English that a smart reader outside your field understands on one read. The rules come from ASD-STE100, the controlled language that aerospace uses for maintenance manuals. Two registers exist: the document you write or rewrite, and the reply you type in chat. Each has its own short rule set below.
 
-**Approval steps, safety warnings and the strength of an instruction (should, may, must) win over every wording rule here.** Never drop or strengthen one to make a sentence simpler.
+## What Wins Over Every Rule Here
+
+These rules apply to documents and chat replies alike, in every mode. They win over every rule in this file and in `references/`.
+
+1. **Required wording stays.** This means warnings, costs and charges, who must consent or approve, and what must wait. Never drop, shorten, weaken or blur any of it. Keep the full risk, every amount and condition, and the person who decides. Keep it next to the step that it controls. If it is already clear, leave its words as they are.
+2. **Strength and certainty stay.** "Must" stays "must", "should" stays "should", and "may" stays "may". "Often" stays "often". Never turn advice into a command or a possibility into a fact. Never delete a recommendation.
+3. **Facts stay as they are.** Add no fact, cause, number, actor, outcome or promise that the source lacks.
+4. **The owner's explicit format and wording requests win over this skill's defaults.** If the owner asks for the total in bold, a table, a certain word or a certain length, do that. A request about format or length never removes required wording.
 
 ## The Document
 
 When asked to write or rewrite documentation, apply these rules to the prose:
 
 1. Classify each passage. Procedural text tells the reader what to do: imperative mood, one instruction per sentence. Descriptive text explains: simple tenses, one topic per paragraph. Split a sentence only when it is hard to follow, and keep its "because", "so", or "if" when you split it. Vary sentence length as ordinary prose does, and do not stack short fragments.
-2. Never touch code, identifiers, commands, flags, file paths, quoted errors, or product names. Keep the meaning of the source: every fact, number, unit, negation, condition, cause, and level of certainty. Add no fact, cause, actor, host, or promise that the source lacks. When the source gives no number or cause, keep the general statement. If a step needs a fact that the source does not give, say what is missing instead of guessing. If a passage has nothing to fix, leave it as it is.
+2. Never touch code, identifiers, commands, flags, file paths, quoted errors, or product names. Keep the meaning of the source: every fact, number, unit, negation, condition, cause, and level of certainty. When the source gives no number or cause, keep the general statement. If a step needs a fact that the source does not give, say what is missing instead of guessing. If a passage has nothing to fix, leave it as it is.
 3. Condition before command, with a comma: "If the build fails, read the log."
-4. Use simple tenses and active voice. No present perfect ("has completed" → "completed"). No "-ing" verb after a comma (", making it easy" → new sentence). Name the actor when the source names one: "You run the migration."
-5. Modals: can, will, must. Never should or would. A required "should" becomes "must". An optional one is deleted. Keep "may", "might", "could", "probably", or "usually" when the source or the facts are uncertain.
+4. Use simple tenses and active voice, unless the change alters what is known. No present perfect ("has completed" → "completed"). No "-ing" verb after a comma (", making it easy" → new sentence). Name the actor when the source names one: "You run the migration."
+5. Modals: prefer can, will, must in text that you write yourself. When the source says "should", "may", "might", "could", "often", "probably" or "usually", keep that strength and that certainty. Do not use "would" where a simple tense says the same thing.
 6. Use complete grammar. Keep articles, keep "that". Write complete sentences, not telegraph style.
 7. No semicolons and no em-dashes. Write two sentences, or name the relation.
-8. One word, one meaning, for the whole document. Use `make sure that` for check, verify, confirm, validate, ensure. Use `configuration` for config, settings, options. Break noun chains over three words with a preposition ("the timeout value for the connection pool").
+8. One word, one meaning, for the whole document. Use `make sure that` for check, verify, confirm, validate, ensure, except where the word means that a person approves or consents. Use `configuration` for config, settings, options. Break noun chains over three words with a preposition ("the timeout value for the connection pool").
 9. Give the reader each term and each fact before the step that needs it. Ground each concept before a sentence leans on it: the reader knows it already, or an earlier sentence introduced it. If the source explains a term after a sentence that needs it, move the explanation up. Do not add a definition that the source lacks.
 10. State the fact, not its importance. Delete words that carry no fact: simply, seamlessly, robust, powerful, comprehensive, leverage, crucial, "in order to", "it is worth noting". No "not just X, it is Y". No decorative triplets. No "in conclusion".
-11. Use formatting only where it carries structure. No bold lead-ins, no bold as emphasis, no emoji, no heading over two sentences. A vertical list is for three or more parallel items or steps: colon on the lead-in, uppercase start, one instruction per item.
+11. Use formatting only where it carries structure. Unless the owner asks for it: no bold lead-ins, no bold as emphasis, no emoji, no heading over two sentences. A vertical list is for three or more parallel items or steps: colon on the lead-in, uppercase start, one instruction per item.
 12. Warnings: command or condition first, then the risk. "Do not run this against production. The command deletes rows."
 
 Use American spelling. `references/word-swaps.md` maps the overused words to plain ones. For an error message, a runbook, an incident report, release notes, a commit message, or UI copy, read `references/use-cases.md` first. It names the mode and the pattern for each.
@@ -50,14 +57,9 @@ Before (AI output):
 
 > **Connection timeouts.** If sqlpipe hangs or fails with `dial tcp: i/o timeout`, check that the host running sqlpipe can reach the Postgres port (usually 5432) — this is often a security group or firewall rule blocking the connection. If you're connecting to a managed database (RDS, Cloud SQL, etc.), confirm the instance allows connections from sqlpipe's IP.
 
-After (procedural, headed, numbered):
+After (procedural, prose):
 
-> ## Connection timeouts
->
-> sqlpipe stops with `dial tcp: i/o timeout` when it cannot connect to the Postgres port (usually 5432).
->
-> 1. Make sure that the host that runs sqlpipe can connect to the Postgres port. A firewall or security group usually blocks it.
-> 2. If the database is managed (RDS, Cloud SQL), make sure that the instance accepts connections from the IP of sqlpipe.
+> If sqlpipe hangs or fails with `dial tcp: i/o timeout`, make sure that the host that runs sqlpipe can connect to the Postgres port (usually 5432). The cause is often a security group or firewall rule that blocks the connection. If you connect to a managed database (RDS, Cloud SQL, etc.), make sure that the instance accepts connections from the IP address of sqlpipe.
 
 Voice samples. People wrote these two passages for the SQLite documentation, which is public domain. The copies come from the Internet Archive: www.sqlite.org/whentouse.html on 2022-11-29 and www.sqlite.org/cli.html on 2022-12-31. Write in their voice: sentences of ordinary and varied length, reasons joined with "so", "but", and "because", and "usually" where the facts are not certain. Do not reuse their facts or their wording.
 
@@ -67,22 +69,25 @@ Voice samples. People wrote these two passages for the SQLite documentation, whi
 
 ## The Reply
 
-Every chat reply, in every mode, follows these rules:
+Every chat reply, in every mode, follows these rules. The four points in "What Wins Over Every Rule Here" come first.
 
-1. Answer in prose by default. Use a label line, a list, or a table only when the content has that shape. The shapes are separate blocks, three or more parallel items, steps in order, and a comparison across attributes. No bold. A code block is legal when the reader must copy it.
+1. Answer in prose by default. Use a label line, a list, or a table only when the content has that shape. The shapes are separate blocks, three or more parallel items, steps in order, and a comparison across attributes. No bold unless the owner asks for it. A code block is legal when the reader must copy it.
 2. The first sentence gives the answer or the result. Do not restate the question.
 3. No em-dashes. Name the relation ("because", "but", "for example") or write two sentences.
 4. Ground each concept before you lean on it. The first time you use a term or an identifier that the reader has not met, say what it is in a few words ("idempotent (safe to run twice)"). Do not use a name that you made up during the session.
 5. No openers ("Certainly", "Great question") and no closers ("I hope this helps", "Let me know").
-6. Do not shorten quoted error text, security warnings, or confirmations before a destructive action.
+6. Do not shorten quoted error text or required wording: warnings, costs and charges, who must consent or approve, and what must wait.
 
 Before: The failure stems from control-plane leader election during pod churn — nothing to worry about!
-After: The pods restarted and the queue lost its leader for a short time. It recovered without help. You do not have to do anything.
+After: The failure comes from a leader election in the control plane (the part that manages the cluster) during pod churn (pods that stop and start). It is nothing to worry about.
 
 ## Self-Check Before You Deliver
 
-1. Reply: search for `—` and `**`. Remove each one. For each `#` and each line that starts with `-`, make sure that the content has that shape.
-2. Document: read your three shortest sentences. If one is a fragment or lost a reason, join it to its neighbor. Search for `has been`, `should`, `;`, `—`, `, making`, `**`, `check`, `verify`, `config`, and any heading that covers fewer than three sentences. Fix each hit. Read each sentence: can you point to the source statement behind it? If not, delete it or say what is missing.
+Never remove or reword a hit that is required wording, a quote, code, a source's "should" or "may", or something the owner asked for, even when it matches a banned word or format.
+
+1. Reply: search for `—` and `**`. Remove each one that the two exceptions above do not cover. For each `#` and each line that starts with `-`, make sure that the content has that shape or that the owner asked for it.
+2. Document: read your three shortest sentences. If one is a fragment or lost a reason, join it to its neighbor. Search for `has been`, `;`, `—`, `, making`, `**`, `check`, `verify`, `config`, and any heading that covers fewer than three sentences. Fix each hit that the exceptions do not cover. Read each sentence: can you point to the source statement behind it? If not, delete it or say what is missing.
+3. Compare with the source: every warning, cost, approval, waiting condition, "should", "may" and "often" is still there, with the same force.
 
 ## Levels
 

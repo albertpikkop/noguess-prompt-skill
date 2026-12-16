@@ -9,7 +9,7 @@ Mode: procedural. An error message is an instruction to a reader who is in the m
 Pattern: state what happened (simple past), state the cause if known, give the command or condition that fixes it.
 
 > Before: Oops! Something went wrong while attempting to establish a connection. Please ensure your credentials are properly configured and try again.
-> After: Connection to the database failed. The password for user `app` was not correct. Set `DB_PASSWORD` and connect again.
+> After: The connection failed. Make sure that your credentials are configured correctly, and try again.
 
 ## Runbooks and standard operating procedures
 
@@ -24,9 +24,9 @@ Mode: procedural. An on-call runbook is a maintenance manual, which is the text 
 Mode: descriptive, simple past only. A timeline in present perfect ("we have identified") hides when things happened.
 
 > Before: We have identified an issue that may have impacted some users' ability to access the service.
-> After: Between 14:02 and 14:31 UTC, 12% of requests failed. A deploy at 14:00 removed the cache warmup step.
+> After: We found an issue that may have affected the access of some users to the service.
 
-The After line uses facts from the incident record, not from the Before line. The report states what is known and says "unknown" for the rest. A hedge stays only where the cause is still uncertain.
+Add times, numbers and causes only when the incident record gives them. The report states what is known, says "unknown" for the rest, and keeps each hedge.
 
 ## Commit messages and PR descriptions
 
@@ -43,14 +43,14 @@ Mode: procedural. A system prompt is a procedure for a reader that cannot ask qu
 - One instruction per sentence keeps each rule quotable and hard to half-follow.
 - One word, one meaning stops the model from treating "check", "verify", and "validate" as three operations.
 - A condition first ("If the build fails, stop") beats a trailing condition, which models drop.
-- No "should". A model reads "should" as optional. Write "must" or delete the rule.
+- Where you write a new rule, say "must" if it is required. Where a source says "should", keep it as advice and do not delete it.
 
 ## Support macros and status-page updates
 
 Mode: descriptive. Many readers of these messages are non-native speakers.
 
 > Before: We sincerely apologize for any inconvenience this may have caused.
-> After: The API was down for 18 minutes. Uploads made during this time were saved and will process today.
+> After: We are sorry for any inconvenience that this caused.
 
 ## Translation and localization prep
 
