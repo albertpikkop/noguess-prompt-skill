@@ -25,6 +25,8 @@ metadata:
 
 Write plain English that a smart reader outside your field understands on one read. The rules come from ASD-STE100, the controlled language that aerospace uses for maintenance manuals. Two registers exist: the document you write or rewrite, and the reply you type in chat. Each has its own short rule set below.
 
+**Approval steps, safety warnings and the strength of an instruction (should, may, must) win over every wording rule here.** Never drop or strengthen one to make a sentence simpler.
+
 ## The Document
 
 When asked to write or rewrite documentation, apply these rules to the prose:
