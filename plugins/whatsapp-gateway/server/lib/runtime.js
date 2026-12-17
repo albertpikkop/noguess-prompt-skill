@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { paths as getPaths, ensurePrivateDir } from './paths.js'
+import { makeOwnedDir, removeOwned } from './owned.js'
 
 export const SERVER_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const COPY = ['package.json', 'package-lock.json', 'src', 'lib', 'bin']
@@ -76,25 +77,28 @@ export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
   if (fs.existsSync(path.join(dir, '.ready'))) return dir
   return withLock(path.join(P.app, '.install.lock'), async () => {
     if (fs.existsSync(path.join(dir, '.ready'))) return dir
-    const tmp = `${dir}.tmp-${process.pid}`
-    fs.rmSync(tmp, { recursive: true, force: true })
-    fs.mkdirSync(tmp, { recursive: true })
+    const tmp = `${dir}.tmp-${process.pid}-${Date.now()}`
+    makeOwnedDir(tmp)
     for (const item of COPY) {
       const src = path.join(SERVER_ROOT, item)
       if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, item), { recursive: true })
     }
     log(`Installing the WhatsApp gateway's packages into ${dir} (first run only, about a minute)...\n`)
     const lock = fs.existsSync(path.join(tmp, 'package-lock.json'))
-    await runNpm(lock ? ['ci', '--omit=dev', '--no-audit', '--no-fund'] : ['install', '--omit=dev', '--no-audit', '--no-fund'], tmp, log)
+    try {
+      await runNpm(lock ? ['ci', '--omit=dev', '--no-audit', '--no-fund'] : ['install', '--omit=dev', '--no-audit', '--no-fund'], tmp, log)
+    } catch (e) { removeOwned(tmp, P.app); throw e }
     fs.writeFileSync(path.join(tmp, '.ready'), new Date().toISOString())
-    fs.rmSync(dir, { recursive: true, force: true })
+    const prev = removeOwned(dir, P.app)
+    if (prev.reason) { removeOwned(tmp, P.app); throw new Error(`Not replacing ${dir}: ${prev.reason}.`) }
     fs.renameSync(tmp, dir)
     // Old versions: remove when nothing runs from them.
     for (const name of fs.readdirSync(P.app)) {
       const p = path.join(P.app, name)
-      if (name === id || name.startsWith('.') || !fs.statSync(p).isDirectory()) continue
+      if (name === id || name.startsWith('.')) continue
       if (currentService()?.app === p) continue
-      fs.rmSync(p, { recursive: true, force: true })
+      const r = removeOwned(p, P.app)
+      if (r.reason) log(`Kept ${r.reason}\n`)
     }
     log('Packages installed.\n')
     return dir

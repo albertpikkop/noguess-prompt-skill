@@ -63,7 +63,7 @@ jobs:
           echo "$OUT"
           echo "$OUT" | grep -q '"state": "unlinked"'
           echo "$OUT" | grep -q '"enabled": false'
-          grep -q 'mcp_servers.whatsapp' "$HOME/.codex/config.toml"
+          grep -q 'mcp_servers.whatsapp-gateway' "$HOME/.codex/config.toml"
           test -f "$HOME/.codex/skills/whatsapp-gateway/SKILL.md"
           "$HOME/.whatsapp-gateway/bin/wa-gateway" stop
       - name: install.ps1 from this checkout, then status (read-only, unlinked)
@@ -76,6 +76,6 @@ jobs:
           Write-Host $out
           if ($out -notmatch '"state": "unlinked"') { throw 'not unlinked' }
           if ($out -notmatch '"enabled": false') { throw 'sending is not off' }
-          if ((Get-Content -Raw "$HOME\.codex\config.toml") -notmatch 'mcp_servers\.whatsapp') { throw 'no codex entry' }
+          if ((Get-Content -Raw "$HOME\.codex\config.toml") -notmatch 'mcp_servers\.whatsapp-gateway') { throw 'no codex entry' }
           if (-not (Test-Path "$HOME\.codex\skills\whatsapp-gateway\SKILL.md")) { throw 'no skill' }
           & "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd" stop

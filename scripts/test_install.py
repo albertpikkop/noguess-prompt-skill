@@ -51,7 +51,7 @@ check("fresh install: exit 0 and every skill", r.returncode == 0 and got == want
 check("each installed folder holds the kit marker", all((skills / n / ".growtricity-kit").is_file() for n in want))
 toml = t / "codex" / "config.toml"
 check("WhatsApp gateway MCP server registered for Codex, launcher in place",
-      toml.is_file() and "[mcp_servers.whatsapp]" in toml.read_text()
+      toml.is_file() and "[mcp_servers.whatsapp-gateway]" in toml.read_text()
       and (t / "wa" / "launcher" / "bin" / "wa-gateway.js").is_file(), r)
 check("WhatsApp gateway: nothing installed or started yet (lazy)", not (t / "wa" / "app").exists() and not (t / "wa" / "service.json").exists())
 (skills / "noguess" / "stale.txt").write_text("old")

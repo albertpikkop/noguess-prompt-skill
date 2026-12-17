@@ -114,6 +114,11 @@ async function install() {
   if (flag('claude')) done.claudeMcp = inst.registerClaude(l.launcher)
   if (!lazy) await runtime.ensureService()
   print(done)
+  if (done.codexMcp && !done.codexMcp.ok) {
+    console.error(`\nCodex was not set up: ${done.codexMcp.how}`)
+    process.exitCode = 1
+    return
+  }
   console.log(`\nNext: restart your agent, then link with "${l.command} link" (or ask the agent to link WhatsApp).`)
 }
 

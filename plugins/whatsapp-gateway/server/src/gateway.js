@@ -44,7 +44,7 @@ export function textOf(content) {
 }
 
 export class Gateway extends EventEmitter {
-  constructor({ baileys, store, getConfig, paths, logger, qrcode, makeSocket, authFactory, media,
+  constructor({ baileys, store, getConfig, freshConfig, paths, logger, qrcode, makeSocket, authFactory, media,
     timers = { setTimeout, clearTimeout }, random = Math.random, sleep, now = Date.now }) {
     super()
     this.b = baileys
@@ -59,7 +59,7 @@ export class Gateway extends EventEmitter {
     this.timers = timers
     this.random = random
     this.now = now
-    this.gate = new SendGate({ getConfig, store, random, now, ...(sleep ? { sleep } : {}) })
+    this.gate = new SendGate({ getConfig, freshConfig, store, random, now, ...(sleep ? { sleep } : {}) })
     this.sock = null
     this.state = 'idle'
     this.attempt = 0
@@ -222,7 +222,8 @@ export class Gateway extends EventEmitter {
     this.auth = null
     if (fs.existsSync(this.paths.auth)) {
       const dest = `${this.paths.auth}.${reason}-${new Date(this.now()).toISOString().replace(/[:.]/g, '-')}`
-      try { fs.renameSync(this.paths.auth, dest) } catch { fs.rmSync(this.paths.auth, { recursive: true, force: true }) }
+      // Set aside, never deleted: the session folder is renamed out of the way.
+      try { fs.renameSync(this.paths.auth, dest) } catch (e) { this.logger.error({ err: e.message }, 'could not set the old session aside') }
     }
   }
 

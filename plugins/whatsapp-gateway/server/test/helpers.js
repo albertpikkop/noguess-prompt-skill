@@ -165,3 +165,9 @@ export function seedHistory(gw) {
     ],
   })
 }
+
+export async function withEnv(vars, fn) {
+  const old = {}
+  for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  try { return await fn() } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v } }
+}

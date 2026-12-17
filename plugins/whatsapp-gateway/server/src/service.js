@@ -54,7 +54,7 @@ async function authFactory() {
   return a
 }
 
-const gw = new Gateway({ baileys, store, getConfig, paths: P, logger, qrcode, authFactory, media })
+const gw = new Gateway({ baileys, store, getConfig, freshConfig: () => loadConfig(P.config), paths: P, logger, qrcode, authFactory, media })
 gw.on('state', s => {
   logger.info({ state: s }, 'state')
   if (s === 'open') lockDown(P.auth)

@@ -6,6 +6,10 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { paths as getPaths, ensurePrivateDir } from './paths.js'
 import { SERVER_ROOT } from './runtime.js'
+import { makeOwnedDir, markOwned, removeOwned } from './owned.js'
+import { upsertTable } from './toml-edit.js'
+
+export const MCP_NAME = 'whatsapp-gateway'
 
 const LAUNCH_ITEMS = ['package.json', 'package-lock.json', 'lib', 'bin', 'src']
 
@@ -16,15 +20,20 @@ export function binDir() { return path.join(getPaths().home, 'bin') }
 // Copy the zero-dependency launcher to a stable folder and write the wa-gateway command.
 export function installLauncher() {
   const dest = launcherDir()
+  const root = getPaths().home
   if (path.resolve(SERVER_ROOT) !== path.resolve(dest)) {
-    const tmp = `${dest}.tmp-${process.pid}`
-    fs.rmSync(tmp, { recursive: true, force: true })
-    fs.mkdirSync(tmp, { recursive: true })
+    ensurePrivateDir(root)
+    const tmp = `${dest}.tmp-${process.pid}-${Date.now()}`
+    makeOwnedDir(tmp)
     for (const item of LAUNCH_ITEMS) {
       const src = path.join(SERVER_ROOT, item)
       if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, item), { recursive: true })
     }
-    fs.rmSync(dest, { recursive: true, force: true })
+    const old = removeOwned(dest, root)
+    if (old.reason) {
+      removeOwned(tmp, root)
+      throw new Error(`Not replacing the launcher: ${old.reason}. Move it away, then run this again.`)
+    }
     fs.renameSync(tmp, dest)
   }
   const bin = ensurePrivateDir(binDir())
@@ -46,49 +55,55 @@ function run(cmd, args) {
 
 const q = s => (process.platform === 'win32' && /\s/.test(s) ? `"${s}"` : s)
 
-// Remove one [table] (and its sub-tables) from a TOML text, line by line.
-export function dropTomlTable(text, name) {
-  const out = []
-  let skipping = false
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\s*\[([^\]]+)\]\s*$/)
-    if (m) skipping = m[1].trim() === name || m[1].trim().startsWith(`${name}.`)
-    if (!skipping) out.push(line)
-  }
-  return out.join('\n')
-}
-
 export function codexHome() { return process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }
 
-export function registerCodex(js = launcherBin()) {
-  if (has('codex')) {
-    run('codex', ['mcp', 'remove', 'whatsapp'])
-    const r = run('codex', ['mcp', 'add', 'whatsapp', '--', 'node', q(js), 'mcp'])
-    if (r.ok) return { ok: true, how: 'codex mcp add' }
-  }
-  // No codex CLI on PATH (the desktop app only): write the entry into ~/.codex/config.toml.
+export function codexBlock(js) {
+  return ['command = "node"', `args = [${JSON.stringify(js)}, "mcp"]`, 'startup_timeout_sec = 30', 'tool_timeout_sec = 180']
+}
+
+// Add or update only our [mcp_servers.whatsapp-gateway] table in Codex's config.toml, in place.
+// Every other byte stays as it was; a timestamped backup is kept; a file we cannot read is
+// refused and left alone. The codex CLI is not used, so nothing else in the file is rewritten.
+export function registerCodex(js = launcherBin(), { now = new Date() } = {}) {
   const file = path.join(codexHome(), 'config.toml')
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
-  text = dropTomlTable(text, 'mcp_servers.whatsapp')
-  const esc = js.replace(/\\/g, '\\\\')
-  text = `${text.trimEnd()}\n\n[mcp_servers.whatsapp]\ncommand = "node"\nargs = ["${esc}", "mcp"]\nstartup_timeout_sec = 30\ntool_timeout_sec = 180\n`
-  fs.writeFileSync(file, text.trimStart())
-  return { ok: true, how: `wrote ${file}` }
+  const exists = fs.existsSync(file)
+  const before = exists ? fs.readFileSync(file, 'utf8') : ''
+  let after
+  try {
+    after = upsertTable(before, ['mcp_servers', MCP_NAME], codexBlock(js))
+  } catch (e) {
+    return { ok: false, how: `refused to edit ${file}: ${e.message}. Add this yourself:\n[mcp_servers.${MCP_NAME}]\n${codexBlock(js).join('\n')}` }
+  }
+  if (after === before) return { ok: true, how: `${file} already up to date` }
+  let backup = null
+  if (exists) {
+    backup = `${file}.bak-${now.toISOString().replace(/[-:]/g, '').replace(/\..*/, '')}`
+    fs.copyFileSync(file, backup)
+  }
+  const tmp = `${file}.wa-gateway-${process.pid}.tmp`
+  const mode = exists ? fs.statSync(file).mode & 0o777 : 0o600
+  fs.writeFileSync(tmp, after, { mode })
+  fs.renameSync(tmp, file)
+  return { ok: true, how: `updated [mcp_servers.${MCP_NAME}] in ${file}`, backup }
 }
 
 export function registerClaude(js = launcherBin()) {
   if (!has('claude')) return { ok: false, how: 'claude CLI not found' }
-  run('claude', ['mcp', 'remove', '--scope', 'user', 'whatsapp'])
-  const r = run('claude', ['mcp', 'add', '--scope', 'user', 'whatsapp', '--', 'node', q(js), 'mcp'])
+  run('claude', ['mcp', 'remove', '--scope', 'user', MCP_NAME])
+  const r = run('claude', ['mcp', 'add', '--scope', 'user', MCP_NAME, '--', 'node', q(js), 'mcp'])
   return { ok: r.ok, how: r.ok ? 'claude mcp add --scope user' : r.out }
 }
 
 export function installCodexSkill() {
   const src = path.resolve(SERVER_ROOT, '..', 'skills', 'whatsapp-gateway')
   if (!fs.existsSync(path.join(src, 'SKILL.md'))) return { ok: false, how: 'skill folder not found next to the server' }
-  const dest = path.join(codexHome(), 'skills', 'whatsapp-gateway')
-  fs.rmSync(dest, { recursive: true, force: true })
+  const skills = path.join(codexHome(), 'skills')
+  const dest = path.join(skills, 'whatsapp-gateway')
+  fs.mkdirSync(skills, { recursive: true })
+  const old = removeOwned(dest, skills)
+  if (old.reason) return { ok: false, how: `skipped the skill: ${old.reason}` }
   fs.cpSync(src, dest, { recursive: true })
+  markOwned(dest)
   return { ok: true, how: dest }
 }

@@ -36,10 +36,22 @@ curl -fsSL https://raw.githubusercontent.com/albertpikkop/noguess-prompt-skill/m
 irm https://raw.githubusercontent.com/albertpikkop/noguess-prompt-skill/main/plugins/whatsapp-gateway/install.ps1 | iex
 ```
 
-The Codex lines clone this repo into `~/.whatsapp-gateway/src`, install the packages, register
-the MCP server with Codex (`codex mcp add whatsapp`, or an entry in `~/.codex/config.toml` when
-only the Codex app is installed), copy the skill into `~/.codex/skills`, and put a `wa-gateway`
-command in `~/.whatsapp-gateway/bin` (added to your PATH). Restart Codex. Run the same line
+The Codex lines clone this repo into `~/.whatsapp-gateway/src`, install the packages, add the
+MCP server to Codex, copy the skill into `~/.codex/skills`, and put a `wa-gateway` command in
+`~/.whatsapp-gateway/bin` (added to your PATH).
+
+- **Codex's `config.toml` is edited in place.** Only the `[mcp_servers.whatsapp-gateway]` table is
+  added or updated; every other byte of the file stays as it was. A copy of the old file is kept
+  next to it as `config.toml.bak-<date and time>`. If the installer cannot read the file safely
+  (a syntax it does not understand, or that table set some other way), it changes nothing and
+  prints the table for you to paste.
+- **It deletes only what it created.** Folders it makes carry a `.wa-gateway-owned` marker. It
+  replaces or removes a folder only when that marker is inside, the folder is really inside its
+  own install folder, and it is not a link or junction. A folder of the same name that it did not
+  make is left alone and reported.
+- **Packages are pinned.** The service's packages (Baileys 7.2.3 and the rest) come from npm with
+  `npm ci` against the committed `server/package-lock.json`, so every install gets exactly the
+  versions tested here. That download is the only network use besides `git clone`. Restart Codex. Run the same line
 again later to update. The Growtricity Basic kit installs this plugin too.
 
 Both agents talk to the **same** background service, so one link serves both.
@@ -118,6 +130,9 @@ With sending on, every send:
 - waits a random pause (`minDelaySeconds` to `maxDelaySeconds`, default 4 to 12) and shows
   "typing..." (or "recording..." for a voice note) in the chat first;
 - goes one at a time, never in parallel;
+- is checked again (sending on, allowlist, cap, read straight from `config.json`) right before
+  it goes to WhatsApp, so a message that was waiting in the queue when you switched sending off
+  is dropped, not sent;
 - counts against a daily cap (`dailyCap`, default 40, resets at local midnight);
 - goes only to chats in `allowedChats`, if you list any (phone numbers or ids).
 

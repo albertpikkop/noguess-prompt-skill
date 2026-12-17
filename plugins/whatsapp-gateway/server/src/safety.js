@@ -24,8 +24,10 @@ export function chatAllowed(allowed, jidAliases) {
 }
 
 export class SendGate {
-  constructor({ getConfig, store, sleep = ms => new Promise(r => setTimeout(r, ms)), random = Math.random, now = Date.now }) {
+  constructor({ getConfig, freshConfig, store, sleep = ms => new Promise(r => setTimeout(r, ms)), random = Math.random, now = Date.now }) {
     this.getConfig = getConfig
+    // Read straight from config.json for the last check before a send (no cache).
+    this.freshConfig = freshConfig || getConfig
     this.store = store
     this.sleep = sleep
     this.random = random
@@ -34,8 +36,8 @@ export class SendGate {
   }
 
   // Throws SendRefused when the send must not happen. Cheap; call before any work.
-  check(jidAliases) {
-    const s = this.getConfig().sending
+  check(jidAliases, { fresh = false } = {}) {
+    const s = (fresh ? this.freshConfig() : this.getConfig()).sending
     if (!s.enabled) throw new SendRefused('read_only', READ_ONLY_MESSAGE)
     if (!chatAllowed(s.allowedChats, jidAliases)) {
       throw new SendRefused('not_allowed', 'This chat is not in sending.allowedChats in config.json, so the gateway will not send to it.')
@@ -70,6 +72,12 @@ export class SendGate {
         await presence('paused').catch(() => {})
       } else {
         await this.sleep(wait)
+      }
+      // Last check, with nothing awaited between it and the socket call: a send queued before the
+      // owner switched sending off, or before the cap filled, is dropped here.
+      try { this.check(jidAliases, { fresh: true }) } catch (e) {
+        if (e instanceof SendRefused) e.message = `Not sent: ${e.message} (it changed while this message waited in the queue)`
+        throw e
       }
       const result = await send()
       this.store.recordSend(jidAliases[0], kind, result?.key?.id, this.now())
