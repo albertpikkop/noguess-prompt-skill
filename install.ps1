@@ -46,6 +46,7 @@ try {
     (Join-Path $Kit 'plugins/business-blueprint/skills/business-blueprint'),
     (Join-Path $Kit 'plugins/simple-english/skills/simple-english'),
     (Join-Path $Kit 'plugins/build-first-crm-sheets/skills/build-first-crm-sheets'),
+    (Join-Path $Kit 'plugins/whatsapp-gateway/skills/whatsapp-gateway'),
     (Join-Path $Tmp 'remotion-ffmpeg-video-skill/skills/remotion-ffmpeg-video')
   )
   $Skills += (Get-ChildItem -Directory (Join-Path $Kit 'plugins/growtricity-basic/skills')).FullName
@@ -72,6 +73,16 @@ try {
     Copy-Item -Recurse -LiteralPath $s -Destination $Target
     Set-Content -LiteralPath (Join-Path $Target $Mark) -Value 'Installed by the Growtricity Basic kit installer. It may replace this folder on the next run.'
     Write-Host "  installed $Name"
+  }
+  # The WhatsApp gateway's tools come from its MCP server: register it with Codex. Needs Node.js
+  # 20+; its packages download on first use, and sending stays off until the owner switches it on.
+  $Node = Get-Command node -ErrorAction SilentlyContinue
+  if ($Node -and [int]((& node -p "process.versions.node.split('.')[0]") | Out-String).Trim() -ge 20) {
+    & node (Join-Path $Kit 'plugins/whatsapp-gateway/server/bin/wa-gateway.js') install --codex --lazy --no-skill | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host "  registered the WhatsApp gateway's tools for Codex" }
+    else { Write-Host '  WhatsApp gateway: could not register its tools with Codex (see plugins/whatsapp-gateway/README.md).' }
+  } else {
+    Write-Host '  WhatsApp gateway: its tools need Node.js 20 or newer (nodejs.org). Install it, then run this line again.'
   }
   if ($Skipped.Count -gt 0) {
     Write-Host "Not installed: $($Skipped -join ', '). A folder with that name is already in $DestReal. Move it away yourself, then run this line again."

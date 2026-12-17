@@ -45,11 +45,23 @@ for s in \
   "$KIT/plugins/business-blueprint/skills/business-blueprint" \
   "$KIT/plugins/simple-english/skills/simple-english" \
   "$KIT/plugins/build-first-crm-sheets/skills/build-first-crm-sheets" \
+  "$KIT/plugins/whatsapp-gateway/skills/whatsapp-gateway" \
   "$KIT"/plugins/growtricity-basic/skills/* \
   "$TMP/remotion/skills/remotion-ffmpeg-video" \
   "$TMP"/meta/skills/*; do
   copy "$s"
 done
+# The WhatsApp gateway's tools come from its MCP server: register it with Codex. Needs Node.js
+# 20+; its packages download on first use, and sending stays off until the owner switches it on.
+if command -v node >/dev/null 2>&1 && [ "$(node -p "process.versions.node.split('.')[0]")" -ge 20 ]; then
+  if node "$KIT/plugins/whatsapp-gateway/server/bin/wa-gateway.js" install --codex --lazy --no-skill >/dev/null; then
+    echo "  registered the WhatsApp gateway's tools for Codex"
+  else
+    echo "  WhatsApp gateway: could not register its tools with Codex (see plugins/whatsapp-gateway/README.md)."
+  fi
+else
+  echo "  WhatsApp gateway: its tools need Node.js 20 or newer (nodejs.org). Install it, then run this line again."
+fi
 if [ -n "$SKIPPED" ]; then
   echo "Not installed:$SKIPPED. A folder with that name is already in $DEST_REAL. Move it away yourself, then run this line again."
   exit 1

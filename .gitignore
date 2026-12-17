@@ -2,3 +2,4 @@
 .DS_Store
 PURPOSE.md
 dist/
+plugins/whatsapp-gateway/server/node_modules/

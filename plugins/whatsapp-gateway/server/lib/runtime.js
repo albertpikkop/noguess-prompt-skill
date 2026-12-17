@@ -1,0 +1,173 @@
+// Installs the service's packages once per version (into <home>/app/<version>-<hash>) and
+// keeps exactly one service running. No dependencies: runs before anything is installed.
+import fs from 'node:fs'
+import path from 'node:path'
+import http from 'node:http'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { paths as getPaths, ensurePrivateDir } from './paths.js'
+import { makeOwnedDir, removeOwned } from './owned.js'
+
+export const SERVER_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const COPY = ['package.json', 'package-lock.json', 'src', 'lib', 'bin']
+
+function listFiles(dir, base = dir) {
+  const out = []
+  for (const name of fs.readdirSync(dir).sort()) {
+    const p = path.join(dir, name)
+    if (fs.statSync(p).isDirectory()) out.push(...listFiles(p, base))
+    else out.push(p)
+  }
+  return out
+}
+
+export function appId(root = SERVER_ROOT) {
+  const h = createHash('sha256')
+  for (const item of COPY) {
+    const p = path.join(root, item)
+    if (!fs.existsSync(p)) continue
+    const files = fs.statSync(p).isDirectory() ? listFiles(p) : [p]
+    for (const f of files) { h.update(path.relative(root, f).split(path.sep).join('/')); h.update(fs.readFileSync(f)) }
+  }
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  return `${version}-${h.digest('hex').slice(0, 12)}`
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)) }
+
+function runNpm(args, cwd, log) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
+      cwd, shell: process.platform === 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    child.stdout.on('data', d => log(String(d)))
+    child.stderr.on('data', d => log(String(d)))
+    child.on('error', reject)
+    child.on('exit', code => code === 0 ? resolve() : reject(new Error(`npm ${args.join(' ')} failed (exit ${code}). Is Node.js 20+ with npm installed? Details in the lines above.`)))
+  })
+}
+
+async function withLock(lockFile, fn) {
+  for (let i = 0; ; i++) {
+    try { fs.writeFileSync(lockFile, String(process.pid), { flag: 'wx' }); break } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      const age = Date.now() - fs.statSync(lockFile).mtimeMs
+      if (age > 10 * 60 * 1000) { fs.rmSync(lockFile, { force: true }); continue }
+      if (i > 600) throw new Error('Another install has held the lock for too long.')
+      await sleep(1000)
+    }
+  }
+  try { return await fn() } finally { fs.rmSync(lockFile, { force: true }) }
+}
+
+// True when the service's packages are installed for this version.
+export function appReady() {
+  if (process.env.WA_GATEWAY_APP_DIR) return true
+  return fs.existsSync(path.join(getPaths().app, appId(), '.ready'))
+}
+
+// Returns the folder the service runs from, installing it first when needed.
+export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
+  if (process.env.WA_GATEWAY_APP_DIR) return process.env.WA_GATEWAY_APP_DIR
+  const P = getPaths()
+  ensurePrivateDir(P.app)
+  const id = appId()
+  const dir = path.join(P.app, id)
+  if (fs.existsSync(path.join(dir, '.ready'))) return dir
+  return withLock(path.join(P.app, '.install.lock'), async () => {
+    if (fs.existsSync(path.join(dir, '.ready'))) return dir
+    const tmp = `${dir}.tmp-${process.pid}-${Date.now()}`
+    makeOwnedDir(tmp)
+    for (const item of COPY) {
+      const src = path.join(SERVER_ROOT, item)
+      if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, item), { recursive: true })
+    }
+    log(`Installing the WhatsApp gateway's packages into ${dir} (first run only, about a minute)...\n`)
+    const lock = fs.existsSync(path.join(tmp, 'package-lock.json'))
+    try {
+      await runNpm(lock ? ['ci', '--omit=dev', '--no-audit', '--no-fund'] : ['install', '--omit=dev', '--no-audit', '--no-fund'], tmp, log)
+    } catch (e) { removeOwned(tmp, P.app); throw e }
+    fs.writeFileSync(path.join(tmp, '.ready'), new Date().toISOString())
+    const prev = removeOwned(dir, P.app)
+    if (prev.reason) { removeOwned(tmp, P.app); throw new Error(`Not replacing ${dir}: ${prev.reason}.`) }
+    fs.renameSync(tmp, dir)
+    // Old versions: remove when nothing runs from them.
+    for (const name of fs.readdirSync(P.app)) {
+      const p = path.join(P.app, name)
+      if (name === id || name.startsWith('.')) continue
+      if (currentService()?.app === p) continue
+      const r = removeOwned(p, P.app)
+      if (r.reason) log(`Kept ${r.reason}\n`)
+    }
+    log('Packages installed.\n')
+    return dir
+  })
+}
+
+export function currentService() {
+  const P = getPaths()
+  try { return JSON.parse(fs.readFileSync(P.service, 'utf8')) } catch { return null }
+}
+
+export function request(info, method, urlPath, body, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    const data = body ? JSON.stringify(body) : null
+    const req = http.request({
+      host: '127.0.0.1', port: info.port, path: urlPath, method, timeout: timeoutMs,
+      headers: { authorization: `Bearer ${info.token}`, 'content-type': 'application/json', ...(data ? { 'content-length': Buffer.byteLength(data) } : {}) },
+    }, res => {
+      let out = ''
+      res.on('data', c => { out += c })
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, body: JSON.parse(out || '{}') }) } catch { reject(new Error(`Bad reply from the gateway: ${out.slice(0, 200)}`)) }
+      })
+    })
+    req.on('timeout', () => req.destroy(new Error('The gateway did not answer in time.')))
+    req.on('error', reject)
+    if (data) req.write(data)
+    req.end()
+  })
+}
+
+export async function healthy(info) {
+  if (!info?.port || !info?.token) return false
+  try { const r = await request(info, 'GET', '/health', null, 3000); return r.status === 200 && r.body.ok } catch { return false }
+}
+
+// Make sure one service is running from the current app folder; start it if not.
+export async function ensureService({ log = s => process.stderr.write(s) } = {}) {
+  const app = await ensureApp({ log })
+  const P = getPaths()
+  let info = currentService()
+  if (await healthy(info)) {
+    if (!info.app || path.resolve(info.app) === path.resolve(app)) return info
+    log('A newer gateway version is installed: restarting the service.\n')
+    await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
+    for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
+  }
+  ensurePrivateDir(P.logs)
+  const out = fs.openSync(path.join(P.logs, 'service.out.log'), 'a', 0o600)
+  const child = spawn(process.execPath, [path.join(app, 'src', 'service.js')], {
+    detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env },
+  })
+  child.unref()
+  fs.closeSync(out)
+  for (let i = 0; i < 150; i++) {
+    await sleep(200)
+    info = currentService()
+    if (info && await healthy(info)) return info
+  }
+  throw new Error(`The gateway service did not start. Look at ${path.join(P.logs, 'service.out.log')} and ${P.log}.`)
+}
+
+export async function rpc(method, params = {}, { timeoutMs = 120000, start = true, log } = {}) {
+  let info = currentService()
+  if (!(await healthy(info))) {
+    if (!start) throw new Error('The gateway service is not running.')
+    info = await ensureService({ log })
+  }
+  const r = await request(info, 'POST', '/rpc', { method, params }, timeoutMs)
+  if (r.body.error) { const e = new Error(r.body.error); e.code = r.body.code; throw e }
+  return r.body.result
+}

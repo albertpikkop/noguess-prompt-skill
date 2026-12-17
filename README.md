@@ -50,7 +50,9 @@ sounds intelligent and assumes half the project.
 
 For class 1 of the Growtricity Basic course. One line installs the whole kit: `noguess`,
 `business-blueprint`, `simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video`, the
-four `meta-growth-system` skills, and four small skills for the class map:
+four `meta-growth-system` skills, `whatsapp-gateway` (your own WhatsApp for the agent; read-only
+until you switch sending on, see [its README](plugins/whatsapp-gateway/README.md)), and four
+small skills for the class map:
 
 - `quote-from-note`: a quote or a bill from a one-line note (class 1 and 3).
 - `daily-crm-report`: today's report from your Google Sheet CRM (class 3).
@@ -72,7 +74,7 @@ claude plugin install growtricity-basic --marketplace albertpikkop/noguess-promp
 claude plugin install growtricity-basic --marketplace albertpikkop/noguess-prompt-skill
 ```
 
-It adds the marketplace and installs the bundle with its six parts. If it says the option
+It adds the marketplace and installs the bundle with its seven parts. If it says the option
 `--marketplace` is unknown, run `claude update` first (it needs Claude Code 2.1.292 or newer).
 If you added this marketplace before and it says the plugin is not found, run
 `claude plugin marketplace update ashishpunj` and then `claude plugin install growtricity-basic@ashishpunj`.
@@ -95,7 +97,8 @@ The Codex installer copies the skills into your `.codex/skills` folder (`~/.code
 Mac, `%USERPROFILE%\.codex\skills` on Windows). It needs no admin rights and downloads nothing
 except these public GitHub repos. It downloads into a new temporary folder and deletes only
 that folder afterwards. It replaces only skill folders it installed itself: if you already have
-a folder with the same name, it leaves it alone, says SKIPPED, and asks you to move it. Close Codex, open it again, and type `$` to see the skills.
+a folder with the same name, it leaves it alone, says SKIPPED, and asks you to move it. If Node.js 20 or newer is installed, it also registers the WhatsApp gateway's tools with Codex
+(their packages download the first time you use them). Close Codex, open it again, and type `$` to see the skills.
 Run the same line again later to update.
 
 **Check it worked**: in a new chat, type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
@@ -117,6 +120,13 @@ product, the order desk from comment to WhatsApp to UPI, and the scorecard, buil
 selling in China and TV selling in the US, in `plugins/live-shopping`. All of them share one
 file, `BUSINESS-TRUTH.md`, so the student explains their business once. Day-one setup, per
 machine, is in [SETUP.md](SETUP.md).
+
+## WhatsApp gateway
+
+`whatsapp-gateway` links your own WhatsApp to your Mac or Windows laptop as a linked device and
+gives Claude Code and Codex tools to read, search and (once you allow it) send. Unofficial, built
+on Baileys; read-only by default. Install lines, what history WhatsApp gives, and the safety
+rules: [plugins/whatsapp-gateway/README.md](plugins/whatsapp-gateway/README.md).
 
 ## Install
 

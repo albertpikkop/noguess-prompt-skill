@@ -1,5 +1,27 @@
 # Changelog
 
+## whatsapp-gateway v0.1.0, 17 December 2026
+
+A new plugin: the owner's own WhatsApp as a linked device, built on Baileys 7.2.3. One local
+Node service (one per computer, shared by Claude Code and Codex) and a zero-dependency MCP
+server over stdio with eleven tools: status, link (QR in the terminal and as a PNG, or a pairing
+code), list chats, list groups, group info, read, search, fetch older messages, send text (reply
+and mentions), send file (PDF as a document with a first-page preview, PNG/JPG as a photo, MP4 as
+an inline video with a thumbnail, audio as an Ogg Opus voice note) and download media. Full
+history at link time into local SQLite, live messages after. Read-only by default: only the owner
+switches sending on, at a terminal; sends are paced with a random pause and a typing indicator,
+one at a time, under a daily cap and an optional allowlist. Session and data under
+`~/.whatsapp-gateway`, files 600. Reconnects with backoff; stops on logout, takeover or an
+unscanned QR. Install: the Claude Code plugin, or `install.sh` / `install.ps1` for Codex.
+`growtricity-basic` v0.2.0 depends on it, and the kit's Codex installers copy its skill and register
+its MCP server (packages download on first use). Review fixes: Codex's `config.toml` is edited in place (only
+`[mcp_servers.whatsapp-gateway]`, a timestamped backup, refused when it cannot be read safely);
+folders are deleted only when the gateway created them (marker inside, inside its own folder, never
+a link or junction); every send is checked again right before the socket call, so a queued send
+is dropped when sending is switched off or the cap fills; the lockfile is pinned and `npm ci` is
+the install. 65 unit tests with a mocked socket; not yet linked to a real number (see the pull
+request).
+
 ## growtricity-basic v0.1.0, 17 December 2026
 
 One install for class 1 of the Growtricity Basic course. `growtricity-basic` depends on noguess,

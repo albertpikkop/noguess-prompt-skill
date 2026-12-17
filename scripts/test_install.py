@@ -26,7 +26,7 @@ def setup():
     t = Path(tempfile.mkdtemp(prefix="install-test-"))
     fake_repo(t / "git", "remotion-ffmpeg-video-skill", ["remotion-ffmpeg-video"])
     fake_repo(t / "git", "meta-growth-system-skill", ["meta-growth-system", "build-meta-ads"])
-    env = {**ENV, "CODEX_HOME": str(t / "codex"), "GT_KIT_GIT_BASE": str(t / "git")}
+    env = {**ENV, "CODEX_HOME": str(t / "codex"), "GT_KIT_GIT_BASE": str(t / "git"), "WA_GATEWAY_HOME": str(t / "wa")}
     return t, env, t / "codex" / "skills"
 
 
@@ -45,10 +45,15 @@ t, env, skills = setup()
 r = run(env)
 want = {"noguess", "business-blueprint", "simple-english", "build-first-crm-sheets", "quote-from-note",
         "daily-crm-report", "listing-and-whatsapp-link", "one-page-website", "remotion-ffmpeg-video",
-        "meta-growth-system", "build-meta-ads"}
+        "meta-growth-system", "build-meta-ads", "whatsapp-gateway"}
 got = {p.name for p in skills.iterdir()}
 check("fresh install: exit 0 and every skill", r.returncode == 0 and got == want, r)
 check("each installed folder holds the kit marker", all((skills / n / ".growtricity-kit").is_file() for n in want))
+toml = t / "codex" / "config.toml"
+check("WhatsApp gateway MCP server registered for Codex, launcher in place",
+      toml.is_file() and "[mcp_servers.whatsapp-gateway]" in toml.read_text()
+      and (t / "wa" / "launcher" / "bin" / "wa-gateway.js").is_file(), r)
+check("WhatsApp gateway: nothing installed or started yet (lazy)", not (t / "wa" / "app").exists() and not (t / "wa" / "service.json").exists())
 (skills / "noguess" / "stale.txt").write_text("old")
 r = run(env)
 check("re-run replaces a folder the kit installed", r.returncode == 0 and not (skills / "noguess" / "stale.txt").exists()
