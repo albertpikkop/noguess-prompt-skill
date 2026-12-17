@@ -95,8 +95,9 @@ and I to K. Read all of them for rows 2 to 1001. A row with anything in it is ta
 ## Writing
 
 - Write an exact range such as `Enquiries!A7:I7`, or only the cells that change. Never append,
-  insert or delete rows. A Dues row is two writes: `A7:G7` and `I7:K7`. If either one fails or
-  gives no answer, follow "One bill, one row" above. Never start a second row for the same bill.
+  insert or delete rows. A Dues row is two writes: `A7:G7` and `I7:K7`. Before the second one,
+  read `A7:G7` again: if it is not exactly what you wrote, rows have moved, so write nothing more
+  and follow "One bill, one row" above. If either write fails or gives no answer, follow it too. Never start a second row for the same bill.
 - Write values as typed (`USER_ENTERED`), never raw.
 - The values are read as if typed: a date string becomes a date, `09876...` loses its zero, and
   `=...`, `+...`, `-...` or `@...` becomes a formula. Turn tabs and line breaks into spaces, and

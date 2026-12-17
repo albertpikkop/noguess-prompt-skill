@@ -1,5 +1,11 @@
 # Changelog
 
+## simple-english 3.0.1-3, 17 December 2026
+
+The examples in `rule-catalog.md` keep permission and add no actor, and `word-swaps.md` keeps an aim as an aim and
+points back to the section that wins. Chat rewrites get the same sentence-by-sentence check against the source as
+documents, and CHECK mode reports a rule conflict and leaves the source sentence as it is.
+
 ## simple-english 3.0.1-2, 17 December 2026
 
 Added to the marketplace: short, plain replies. Adapted from AminBlg/SimpleEnglish 3.0.1 (MIT) with the lite level and
@@ -20,6 +26,13 @@ inserts a row without the formulas, so the skill writes exact ranges only; custo
 starting with = runs as a formula unless it has a leading apostrophe; skipping the balance
 column keeps its formula. Not tried: ChatGPT or Codex, and a full run of the skill by a
 fresh agent.
+
+Also in 0.1.0, after review: no customer data until the owner confirms General access is Restricted and
+the People with access list; before a payment, a retry or a success report the bill is checked by customer, bill
+number, date, amount and Received, also when the owner types it by hand; amounts take Indian or international comma
+grouping and refuse a space inside the number, tested on every sheet, new or in use; a bill is looked for on the whole
+tab before a new row and after an unclear write; dues come only from bills the owner gives or confirms. The test also
+skips, and says so, when LibreOffice is missing or cannot run.
 
 ## business-blueprint v0.2.0, 8 October 2026
 
