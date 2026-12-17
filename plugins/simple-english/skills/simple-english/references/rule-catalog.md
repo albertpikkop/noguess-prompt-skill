@@ -22,7 +22,7 @@ Read this file for CHECK mode, for Strict mode, or when a rule number is in ques
 In Plain mode, rules 1.5, 1.8, and 1.12 make your domain vocabulary legal.
 
 Before: You can webhook the event, then do a deploy.
-After: Send the event to the webhook. Then deploy the service.
+After: You can send the event to the webhook. Then you can deploy the service.
 
 ### Section 2: Multi-word nouns (Rules 2.1-2.2)
 
@@ -45,7 +45,7 @@ After: the timeout value for the connection pool
 | 3.3 | Use the past participle only as an adjective ("the cached response"). |
 | 3.4 | No auxiliary verbs for complex constructions. No present perfect, no "is to be installed". |
 | 3.5 | Use an "-ing" form only as a technical noun or inside one ("logging", "the mounting bracket"), never as a verb. |
-| 3.6 | Active voice. In descriptive text, passive is legal only when the agent is unknown. To repair an agentless passive, use "you" (the reader) or "we" (your company): "Indexes are not used on this table" → "We do not use indexes on this table." |
+| 3.6 | Active voice. In descriptive text, passive is legal only when the agent is unknown. To repair an agentless passive, name the actor only when the source or the facts give one. If neither does, keep the passive: "Indexes are not used on this table" stays as it is. |
 | 3.7 | Describe an action with a verb, not a noun ("compress the file", not "perform compression of the file"). |
 
 Approved modals: can, will, must. "Could" is approved only as the past form of "can" ("the pump could not start"). Banned: should, would, may, might, and "could" for a possibility. The modal ladder at the end of this file gives the replacement for each banned modal.
@@ -76,7 +76,7 @@ Plain: Make sure that the file exists before you run the command.
 | 5.5 | Notes give information, never instructions or limits. A limit belongs with its action. Notes test: the procedure must still work for a reader who deletes all notes. |
 
 Before: You'll want to grab the API key from the dashboard before configuring the client, which you can do under Settings.
-After: Get the API key from the dashboard, under Settings. Then configure the client with this key.
+After: You can get the API key under Settings in the dashboard. Do this before you configure the client. Then configure the client with this key.
 
 ### Section 6: Descriptive writing (Rules 6.1-6.6)
 
@@ -164,4 +164,3 @@ One word, one meaning, one part of speech, for the whole document (Rules 1.11, 9
 - The settings file is `configuration`, never config, settings, or options in the same document.
 - The verify concept is `make sure that`, never check, verify, confirm, validate, or ensure as verbs. Strict mode routes the rest with `references/strict-vocabulary.md`.
 - Common swaps: however → but, therefore → as a result, since (= because) → because, perform → do, avoid → prevent, repeat → do again, acceptable → permitted, now → delete it.
-

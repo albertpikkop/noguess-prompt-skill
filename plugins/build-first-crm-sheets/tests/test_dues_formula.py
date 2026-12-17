@@ -22,14 +22,14 @@ CASES = [  # Bill amount, Received, Balance
     ("1,00,00,000", None, 10000000), ("120,000", None, 120000), ("12,000.50", None, 12000.5),
     ("1,2 00", None, "Fix amount"), ("12 00", None, "Fix amount"), (" ₹ 5,000 /-", None, 5000),
     ("1,23,45", None, "Fix amount"), (",500", None, "Fix amount"), ("1,000.5,0", None, "Fix amount"),
-    (1000, "1,2,0", "Fix amount"), (None, 500, "Fix amount"), (None, None, ""),
+    (1000, "1,2,0", "Fix amount"), (1000, "1,2 00", "Fix amount"), (1000, "12/5", "Fix amount"), (None, 500, "Fix amount"), (None, None, ""),
 ]
 
 
 def main():
     office = shutil.which("soffice") or shutil.which("libreoffice")
     if not office:
-        print("SKIPPED: no LibreOffice")
+        print("SKIPPED: LibreOffice is not installed, so nothing was checked")
         return 0
     formula = re.search(r"^=IF\(AND\(TRIM\(F2.*$", REF.read_text(encoding="utf-8"), re.M)[0]
     book = openpyxl.Workbook()
@@ -41,9 +41,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         book.save(tmp / "dues.xlsx")
-        subprocess.run([office, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to", "xlsx",
-                        "--outdir", str(tmp / "out"), str(tmp / "dues.xlsx")], check=True, capture_output=True,
-                       timeout=180)
+        try:
+            subprocess.run([office, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to",
+                            "xlsx", "--outdir", str(tmp / "out"), str(tmp / "dues.xlsx")], check=True,
+                           capture_output=True, timeout=180)
+        except (OSError, subprocess.SubprocessError) as problem:
+            print(f"SKIPPED: LibreOffice could not run here ({type(problem).__name__}), so nothing was checked")
+            return 0
         done = openpyxl.load_workbook(tmp / "out/dues.xlsx", data_only=True).active
         got = [done.cell(row, 8).value for row in range(2, len(CASES) + 2)]
     got = ["" if value is None else value for value in got]

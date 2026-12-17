@@ -1,6 +1,6 @@
 # Slop-to-simple substitutions
 
-This table is ours, not the ASD dictionary. It maps the words AI-generated docs overuse to plain replacements. If the word carries no fact, delete it instead of replacing it.
+This table is ours, not the ASD dictionary. It maps the words AI-generated docs overuse to plain replacements. If the word carries no fact, delete it instead of replacing it. For a source text, "What Wins Over Every Rule Here" in SKILL.md comes first: a swap never adds a fact, an actor or a number, and never changes strength or certainty.
 
 | Slop | Write instead |
 |---|---|
@@ -14,16 +14,16 @@ This table is ours, not the ASD dictionary. It maps the words AI-generated docs 
 | robust, powerful, comprehensive, performant | (delete, or give the measurable property) |
 | functionality | function, feature |
 | enables you to, allows you to | you can |
-| is designed to, aims to | (delete, then say what it does) |
+| is designed to, aims to | keep it as an aim when the source states one; delete it only when the source also says what the thing does |
 | facilitate | help, make possible |
 | dive into, delve into | read, examine |
 | when it comes to | for |
 | in the event that | if |
 | due to the fact that | because |
-| as needed, as necessary | (state the condition) |
-| and/or | Pick one, or write "X, or Y, or both" |
-| e.g. / i.e. / etc. | for example / that is / (name the items) |
-| gracefully handles | (say what it does: "retries three times, then stops") |
+| as needed, as necessary | state the condition only when the source gives it; otherwise keep the words |
+| and/or | "X, or Y, or both", when the source means both ways |
+| e.g. / i.e. / etc. | for example / that is / "and others", or name the items when the source names them |
+| gracefully handles | say what it does only when the source says; the words are a shape, never a fact to copy |
 | out of the box | by default |
 | under the hood | internally |
 | blazingly fast | fast (give the number) / (delete) |

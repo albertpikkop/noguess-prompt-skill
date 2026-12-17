@@ -84,7 +84,9 @@ Rows move when someone sorts or inserts. Before the owner types into a row that 
 data, ask them to look at that row right then and confirm what is in it (for a payment:
 Customer, Bill no., Bill date, Bill amount and Received). If anything differs, they type
 nothing. After typing, have them read the row back to you, or read it yourself. Do not say it
-is saved until that read matches.
+is saved until that read matches. For a new enquiry or a new bill, the row must be empty: before
+the owner types, they look at every cell you will fill in that row and confirm that each is
+empty. If any holds something, choose another row.
 
 ## Stage 1: find the sheet
 
@@ -129,9 +131,10 @@ Use a name nobody else would type: `TEST delete me` plus four letters you pick, 
    your tool writes raw: stop writing and let the owner type.
 2. Dues, on every sheet, new, uploaded or already in use: write that name, Bill amount 1000,
    Received 400. Balance (H) must read 600 without you writing it. Then, in the same row, set
-   Bill amount to `1,2 00` and then to `1,2,000`, with no apostrophe, as an owner might type
-   them. Balance must read `Fix amount` both times. If row 1001 is empty, do the 600 check
-   there too, so you know the formula reaches the end.
+   Bill amount to each of `1,2 00`, `1,2,000` and `12/5`, with no apostrophe, as an owner might
+   type them. Balance must read `Fix amount` each time. Put Bill amount back to 1000, then do
+   the same with Received. If row 1001 is empty, do the 600 check there too, so you know the
+   formula reaches the end.
    If a bad amount gives a number, the sheet counts money wrongly. Say so, and after a yes
    format `Dues!F2:G1001` as Plain text and put the reference's formula in `H2:H1001` (the one
    other time H is written), or give the owner those steps. Test again. If it still gives a
