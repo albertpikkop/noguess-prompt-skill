@@ -12,7 +12,7 @@
     "wa-gateway": "bin/wa-gateway.js"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 test/"
+    "test": "node test/run.js"
   },
   "dependencies": {
     "baileys": "7.2.3",
