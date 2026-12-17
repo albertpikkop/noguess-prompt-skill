@@ -46,7 +46,7 @@ tools allow it. Then check, and mark each one OK, Fix, or Cannot see:
 | Address and map pin are right | People walk to the pin |
 | Opening hours, including holidays | Wrong hours make people angry |
 | WhatsApp or website link added | Gives the chat link from Part 2 a home |
-| At least 5 real photos: front, inside, products | Listings with photos get more visits |
+| At least 5 real photos: front, inside, products | Photos show customers what to expect |
 | Recent reviews have a reply from the owner | Shows the business is alive |
 | Short description says what you sell and where | Plain words customers search for |
 
@@ -71,7 +71,7 @@ with what the owner should check.
 1. Make a PNG of the link, at least 1000 x 1000 pixels, black on white, with a white border.
    Use what the computer already has. In Python, the small `segno` package does it:
    `python3 -m pip install --user segno` (ask before installing anything), then
-   `python3 -c "import segno; segno.make('<link>', error='m').save('whatsapp-qr.png', scale=25, border=4)"`.
+   `python3 -c "import segno; segno.make('<link>', error='m').save('whatsapp-qr.png', scale=30, border=4)"`.
    If nothing can be installed, say so, and tell the owner a free QR maker website will do,
    using the exact link.
 2. Ask the owner to scan the PNG with their phone camera. It must open the same chat. Only

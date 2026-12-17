@@ -48,7 +48,7 @@ language the owner chooses. No em-dashes on the page or in your replies.
    - Footer: business name and the year.
    The WhatsApp button uses the `wa.me` link (see listing-and-whatsapp-link).
    Add a `<title>` and a `<meta name="description">` with the business name and area, so
-   Google can read it.
+   search engines have a title and a description to show.
 4. **Check it yourself** before you show it:
    - Open it in a browser at phone width (about 390px) and at laptop width. No sideways
      scroll, nothing cut off.
@@ -57,8 +57,8 @@ language the owner chooses. No em-dashes on the page or in your replies.
    - The WhatsApp button and the phone link open the right number.
 5. **Show the owner** the file, and tell them how to open it: double-click `index.html`.
 6. **Putting it online, only after a yes.** Recommend one free option and give the steps:
-   Cloudflare Pages or Netlify, both allow dragging the folder onto their website on a free
-   plan. The owner makes the account. A custom domain costs money every year: say the cost
+   Cloudflare Pages or Netlify, where the folder can be dragged onto their website. Check the
+   host's current free plan first. The owner makes the account. A custom domain costs money every year: say the cost
    is theirs to check, and wait for their yes.
 
 ## Worked example (invented)

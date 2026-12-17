@@ -53,8 +53,9 @@ Speak in plain words. Answer in the language the person wrote in. No em-dashes.
    - **Money to collect:** the same rule as build-first-crm-sheets: Balance above zero, Due
      date within 2 days or past, and Next follow-up blank or not after today. Also the total
      of every Balance above zero.
-3. Pick **one thing to do first**: the oldest late follow-up with the highest Value, or the
-   biggest overdue balance if it is larger. Say why in one line.
+3. Pick **one thing to do first**: the late follow-up with the highest Value (the oldest if
+   tied). If a bill to remind has a Balance larger than that Value, pick that bill instead.
+   Say why in one line.
 4. Check your counts a second time against the rows before you show them.
 
 ## Output shape
@@ -92,7 +93,7 @@ This month: 5 won, 2 lost
 Came from: WhatsApp 6, Instagram 3, Walk-in 2
 Money to collect now: Rs 4,500 from 1 bill. Total pending: Rs 4,500
 
-Do first: call the parent of Riya. Three days late, and the oldest open enquiry.
+Do first: call the parent of Riya. Three days late.
 Could not read: none
 ```
 
