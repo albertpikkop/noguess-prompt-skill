@@ -14,7 +14,7 @@ one at a time, under a daily cap and an optional allowlist. Session and data und
 `~/.whatsapp-gateway`, files 600. Reconnects with backoff; stops on logout, takeover or an
 unscanned QR. Install: the Claude Code plugin, or `install.sh` / `install.ps1` for Codex.
 `growtricity-basic` v0.2.0 depends on it, and the kit's Codex installers copy its skill and register
-its MCP server (packages download on first use). 57 unit tests with a mocked socket; not yet
+its MCP server (packages download on first use). 58 unit tests with a mocked socket; not yet
 linked to a real number (see the pull request).
 
 ## growtricity-basic v0.1.0, 17 December 2026
