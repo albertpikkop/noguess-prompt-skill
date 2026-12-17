@@ -1,0 +1,12 @@
+{
+  "name": "simple-english",
+  "version": "3.0.1-2",
+  "description": "Short, plain replies in an ASD-STE100 style: plain English, short sentences, one meaning for each word, active voice. Adapted from AminBlg/SimpleEnglish 3.0.1 (MIT): lite and strict only, no hooks or scripts. Unofficial: not an ASD product.",
+  "author": {
+    "name": "AminBlg",
+    "url": "https://github.com/AminBlg/SimpleEnglish"
+  },
+  "homepage": "https://github.com/AminBlg/SimpleEnglish",
+  "license": "MIT",
+  "keywords": ["simple-english", "plain-english", "ste100", "agent-skills", "claude-code", "codex"]
+}
