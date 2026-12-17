@@ -46,6 +46,20 @@ function run(cmd, args) {
 
 const q = s => (process.platform === 'win32' && /\s/.test(s) ? `"${s}"` : s)
 
+// Remove one [table] (and its sub-tables) from a TOML text, line by line.
+export function dropTomlTable(text, name) {
+  const out = []
+  let skipping = false
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*\[([^\]]+)\]\s*$/)
+    if (m) skipping = m[1].trim() === name || m[1].trim().startsWith(`${name}.`)
+    if (!skipping) out.push(line)
+  }
+  return out.join('\n')
+}
+
+export function codexHome() { return process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }
+
 export function registerCodex(js = launcherBin()) {
   if (has('codex')) {
     run('codex', ['mcp', 'remove', 'whatsapp'])
@@ -53,10 +67,10 @@ export function registerCodex(js = launcherBin()) {
     if (r.ok) return { ok: true, how: 'codex mcp add' }
   }
   // No codex CLI on PATH (the desktop app only): write the entry into ~/.codex/config.toml.
-  const file = path.join(os.homedir(), '.codex', 'config.toml')
+  const file = path.join(codexHome(), 'config.toml')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
-  text = text.replace(/\n?\[mcp_servers\.whatsapp\][^[]*/g, '\n')
+  text = dropTomlTable(text, 'mcp_servers.whatsapp')
   const esc = js.replace(/\\/g, '\\\\')
   text = `${text.trimEnd()}\n\n[mcp_servers.whatsapp]\ncommand = "node"\nargs = ["${esc}", "mcp"]\nstartup_timeout_sec = 30\ntool_timeout_sec = 180\n`
   fs.writeFileSync(file, text.trimStart())
@@ -73,7 +87,7 @@ export function registerClaude(js = launcherBin()) {
 export function installCodexSkill() {
   const src = path.resolve(SERVER_ROOT, '..', 'skills', 'whatsapp-gateway')
   if (!fs.existsSync(path.join(src, 'SKILL.md'))) return { ok: false, how: 'skill folder not found next to the server' }
-  const dest = path.join(os.homedir(), '.codex', 'skills', 'whatsapp-gateway')
+  const dest = path.join(codexHome(), 'skills', 'whatsapp-gateway')
   fs.rmSync(dest, { recursive: true, force: true })
   fs.cpSync(src, dest, { recursive: true })
   return { ok: true, how: dest }

@@ -31,7 +31,7 @@ test('not linked: the service waits, and link returns the notice and a QR saved 
   assert.match(r.notice, /ban/)
   assert.equal(r.qrPng, P.qrPng)
   assert.equal(fs.readFileSync(P.qrPng, 'utf8'), 'PNG:QRDATA-1')
-  assert.equal(fs.statSync(P.qrPng).mode & 0o777, 0o600)
+  if (process.platform !== 'win32') assert.equal(fs.statSync(P.qrPng).mode & 0o777, 0o600)
   assert.match(r.qrTerminal, /QRDATA-1/)
   assert.equal(gw.state, 'qr')
 })

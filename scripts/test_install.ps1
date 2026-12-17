@@ -22,6 +22,7 @@ function New-Case {
   New-FakeRepo (Join-Path $t 'git') 'remotion-ffmpeg-video-skill' @('remotion-ffmpeg-video')
   New-FakeRepo (Join-Path $t 'git') 'meta-growth-system-skill' @('meta-growth-system', 'build-meta-ads')
   $env:CODEX_HOME = Join-Path $t 'codex'
+  $env:WA_GATEWAY_HOME = Join-Path $t 'wa'
   $env:GT_KIT_GIT_BASE = 'file:///' + ((Join-Path $t 'git') -replace '\\', '/')
   return $t
 }
@@ -40,7 +41,10 @@ function Check($Name, $Ok, $R) {
 $t = New-Case; $skills = Join-Path $t 'codex/skills'
 $r = Invoke-Install
 $names = (Get-ChildItem -Directory $skills).Name
-Check 'fresh install: exit 0 and 11 skills' (($r.Code -eq 0) -and ($names.Count -eq 11)) $r
+Check 'fresh install: exit 0 and 12 skills' (($r.Code -eq 0) -and ($names.Count -eq 12)) $r
+$toml = Join-Path $t 'codex/config.toml'
+Check 'WhatsApp gateway MCP server registered for Codex, launcher in place' ((Test-Path $toml) -and ((Get-Content -Raw $toml) -match '\[mcp_servers\.whatsapp\]') -and (Test-Path (Join-Path $t 'wa/launcher/bin/wa-gateway.js'))) $r
+Check 'WhatsApp gateway: nothing installed or started yet (lazy)' (-not (Test-Path (Join-Path $t 'wa/app')) -and -not (Test-Path (Join-Path $t 'wa/service.json'))) $null
 Check 'each installed folder holds the kit marker' (@($names | Where-Object { -not (Test-Path (Join-Path $skills "$_/.growtricity-kit")) }).Count -eq 0) $null
 Set-Content (Join-Path $skills 'noguess/stale.txt') 'old'
 $r = Invoke-Install

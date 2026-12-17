@@ -1,19 +1,31 @@
 // A small MCP server over stdio (newline-delimited JSON-RPC 2.0) with no dependencies, so it
 // starts at once in Claude Code and Codex. Each tool call goes to the one local service.
 import fs from 'node:fs'
+import path from 'node:path'
 import readline from 'node:readline'
+import { paths as getPaths } from './paths.js'
 import { TOOLS } from './tools.js'
 import * as runtime from './runtime.js'
 
 const SERVER_INFO = { name: 'whatsapp-gateway', version: '0.1.0' }
 const LATEST = '2025-06-18'
 
-export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => process.stderr.write(s) }), write, warm } = {}) {
+export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => process.stderr.write(s) }), write, warm, ready = () => true,
+  install = () => runtime.ensureService({ log: s => process.stderr.write(s) }) } = {}) {
+  let setupError = null
   const byName = new Map(TOOLS.map(t => [t.name, t]))
 
+  let setup = null
   async function callTool(name, args) {
     const tool = byName.get(name)
     if (!tool) return { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] }
+    if (!ready()) {
+      // First use: install in the background instead of holding the call past the client's timeout.
+      if (!setup) setup = install().catch(e => { setup = null; setupError = e.message })
+      return { isError: true, content: [{ type: 'text', text: setupError
+        ? `The WhatsApp gateway could not install its packages: ${setupError}. Run "wa-gateway doctor" in a terminal.`
+        : 'The WhatsApp gateway is installing its packages for the first time (about a minute, needs the internet). Call the tool again in a minute.' }] }
+    }
     try {
       const result = await call(tool.method, args || {})
       const content = []
@@ -64,9 +76,13 @@ export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => proce
 
 export function runStdio() {
   const write = obj => process.stdout.write(JSON.stringify(obj) + '\n')
-  // Start (and on first run, install) the service in the background as soon as an agent connects.
-  const warm = () => runtime.ensureService({ log: s => process.stderr.write(s) }).catch(e => process.stderr.write(`gateway start: ${e.message}\n`))
-  const server = createMcp({ write, warm })
+  // Once installed and linked, start the service as soon as an agent connects, so messages keep
+  // arriving. Before that, nothing runs until the first tool call.
+  const warm = () => {
+    if (!runtime.appReady() || !fs.existsSync(path.join(getPaths().auth, 'auth.db'))) return
+    runtime.ensureService({ log: s => process.stderr.write(s) }).catch(e => process.stderr.write(`gateway start: ${e.message}\n`))
+  }
+  const server = createMcp({ write, warm, ready: runtime.appReady })
   const rl = readline.createInterface({ input: process.stdin })
   rl.on('line', line => {
     if (!line.trim()) return

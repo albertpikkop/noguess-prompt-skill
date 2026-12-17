@@ -60,6 +60,12 @@ async function withLock(lockFile, fn) {
   try { return await fn() } finally { fs.rmSync(lockFile, { force: true }) }
 }
 
+// True when the service's packages are installed for this version.
+export function appReady() {
+  if (process.env.WA_GATEWAY_APP_DIR) return true
+  return fs.existsSync(path.join(getPaths().app, appId(), '.ready'))
+}
+
 // Returns the folder the service runs from, installing it first when needed.
 export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
   if (process.env.WA_GATEWAY_APP_DIR) return process.env.WA_GATEWAY_APP_DIR

@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "ashishpunj",
-  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). meta-growth-system (Meta ads, WhatsApp Cloud API and daily content, safely). growtricity-basic installs the Basic course kit in one go. One marketplace, ten installs.",
+  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). meta-growth-system (Meta ads, WhatsApp Cloud API and daily content, safely). whatsapp-gateway (your own WhatsApp for Claude Code and Codex, read-only until you switch sending on). growtricity-basic installs the Basic course kit in one go. One marketplace, eleven installs.",
   "owner": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"
@@ -116,8 +116,19 @@
       "homepage": "https://github.com/albertpikkop/meta-growth-system-skill"
     },
     {
+      "name": "whatsapp-gateway",
+      "description": "Your own WhatsApp on your Mac or Windows laptop as a linked device (unofficial, Baileys): list chats and groups, read and search the full local history, and, once you switch sending on, send paced texts, replies, mentions, PDFs, photos, videos and voice notes that show natively on the phone. One MCP server for Claude Code and Codex. Read-only by default.",
+      "author": {
+        "name": "Ashish Punj",
+        "url": "https://ashishpunj.com"
+      },
+      "source": "./plugins/whatsapp-gateway",
+      "category": "productivity",
+      "homepage": "https://github.com/albertpikkop/noguess-prompt-skill"
+    },
+    {
       "name": "growtricity-basic",
-      "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video and meta-growth-system, plus a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp link and QR, and a one-page website.",
+      "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video, meta-growth-system and whatsapp-gateway, plus a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp link and QR, and a one-page website.",
       "author": {
         "name": "Ashish Punj",
         "url": "https://ashishpunj.com"

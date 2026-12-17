@@ -102,12 +102,17 @@ function doctor() {
 
 async function install() {
   const inst = await import('../lib/install.js')
-  await runtime.ensureApp()
+  // --lazy: no packages and no service now; the first tool call installs them.
+  const lazy = !!flag('lazy')
+  if (!lazy) await runtime.ensureApp()
   const l = inst.installLauncher()
   const done = { launcher: l.launcher, command: l.command }
-  if (flag('codex')) { done.codexMcp = inst.registerCodex(l.launcher); done.codexSkill = inst.installCodexSkill() }
+  if (flag('codex')) {
+    done.codexMcp = inst.registerCodex(l.launcher)
+    if (!flag('no-skill')) done.codexSkill = inst.installCodexSkill()
+  }
   if (flag('claude')) done.claudeMcp = inst.registerClaude(l.launcher)
-  await runtime.ensureService()
+  if (!lazy) await runtime.ensureService()
   print(done)
   console.log(`\nNext: restart your agent, then link with "${l.command} link" (or ask the agent to link WhatsApp).`)
 }
@@ -122,7 +127,7 @@ const HELP = `wa-gateway: your WhatsApp as a linked device, for Claude Code and 
   wa-gateway run                         run the service in this terminal (foreground)
   wa-gateway drop                        drop the gateway's connection once, to test the reconnect
   wa-gateway unlink                      log this computer out of WhatsApp and forget the session
-  wa-gateway install [--codex] [--claude]  set up the command and register the MCP server
+  wa-gateway install [--codex] [--claude] [--lazy]  set up the command and register the MCP server
   wa-gateway mcp                         the MCP server (agents start this themselves)
 
 Folder: ${P.home}`
