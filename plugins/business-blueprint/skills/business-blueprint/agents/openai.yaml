@@ -1,0 +1,6 @@
+interface:
+  display_name: "Business Blueprint"
+  short_description: "Your business plan in three kept versions"
+  default_prompt: "Use $business-blueprint to make v0 of my business plan."
+policy:
+  allow_implicit_invocation: true

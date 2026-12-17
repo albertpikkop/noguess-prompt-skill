@@ -1,0 +1,6 @@
+interface:
+  display_name: "noguess (TCE + NHA)"
+  short_description: "Turn a messy ask into a prompt with nothing invented"
+  default_prompt: "Use $noguess to turn this ask into a Task / Context / Expectations prompt."
+policy:
+  allow_implicit_invocation: true

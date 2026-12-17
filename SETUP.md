@@ -11,6 +11,10 @@ Only want the Google Sheets CRM (`build-first-crm-sheets`)? It needs no Node.js,
 no host: connect Google Drive and Google Sheets in your app (both), then install the skill. In ChatGPT, if your plan
 offers Skills, upload the skill folder, reference file included (not tried).
 
+Growtricity Basic course students: the one-line install for Claude Code and Codex, Mac and
+Windows, is in [README.md](README.md), "Growtricity Basic course: one install". Do the steps
+below only for the skills that need them (Supabase for `build-first-crm`, FFmpeg for the video).
+
 ## Everyone
 
 1. **Node.js**, the LTS version from nodejs.org (the Windows installer or the Mac package).

@@ -46,6 +46,61 @@ facts from assumptions, say what is missing, name the biggest unknown, ask the t
 easiest questions, recommend one small move, and wait. Without this step an agent
 sounds intelligent and assumes half the project.
 
+## Growtricity Basic course: one install
+
+For class 1 of the Growtricity Basic course. One line installs the whole kit: `noguess`,
+`business-blueprint`, `simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video`, the
+four `meta-growth-system` skills, and four small skills for the class map:
+
+- `quote-from-note`: a quote or a bill from a one-line note (class 1 and 3).
+- `daily-crm-report`: today's report from your Google Sheet CRM (class 3).
+- `listing-and-whatsapp-link`: check your Google listing, make a WhatsApp chat link and its QR (class 4).
+- `one-page-website`: a simple one-page website for your business.
+
+You need the agent installed and signed in first. Copy the line for your agent, paste it,
+press Enter. Nothing else to type.
+
+**Claude Code, on a Mac** (open the Terminal app):
+
+```bash
+claude plugin install growtricity-basic --marketplace albertpikkop/noguess-prompt-skill
+```
+
+**Claude Code, on Windows** (open PowerShell from the Start menu): the same line.
+
+```powershell
+claude plugin install growtricity-basic --marketplace albertpikkop/noguess-prompt-skill
+```
+
+It adds the marketplace and installs the bundle with its six parts. If it says the option
+`--marketplace` is unknown, run `claude update` first (it needs Claude Code 2.1.292 or newer).
+If you added this marketplace before and it says the plugin is not found, run
+`claude plugin marketplace update ashishpunj` and then `claude plugin install growtricity-basic@ashishpunj`.
+
+**Codex (the Codex app or the Codex CLI, with ChatGPT Plus), on a Mac** (Terminal):
+
+```bash
+d=$(mktemp -d) && { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d/kit" && sh "$d/kit/install.sh"; rm -rf "$d"; }
+```
+
+If the Mac asks to install "command line developer tools", say Install, wait, and paste the line again.
+
+**Codex, on Windows** (PowerShell). Install Git for Windows from git-scm.com first, if you do not have it.
+
+```powershell
+$d = Join-Path $env:TEMP ("gt-kit-" + [guid]::NewGuid()); if (New-Item -ItemType Directory -Path $d -ErrorAction SilentlyContinue) { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d\kit"; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File "$d\kit\install.ps1" }; Remove-Item -Recurse -Force $d }
+```
+
+The Codex installer copies the skills into your `.codex/skills` folder (`~/.codex/skills` on a
+Mac, `%USERPROFILE%\.codex\skills` on Windows). It needs no admin rights and downloads nothing
+except these public GitHub repos. It downloads into a new temporary folder and deletes only
+that folder afterwards. It replaces only skill folders it installed itself: if you already have
+a folder with the same name, it leaves it alone, says SKIPPED, and asks you to move it. Close Codex, open it again, and type `$` to see the skills.
+Run the same line again later to update.
+
+**Check it worked**: in a new chat, type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
+reply must show the sums (2 x 650 = 1,300, total 1,400) and invent no GST and no bill number.
+
 ## The student kit: eight skills, one marketplace
 
 `noguess` is the method. Two thinking skills sit on it: `business-blueprint` (the plan, in
@@ -162,6 +217,26 @@ anti-hallucination method) are by [Ashish Punj](https://ashishpunj.com), who tau
 method to lawyers in Mexico and teaches it in Chandigarh.
 
 The eighth, `simple-english`, gives short, plain replies. It is by AminBlg, MIT; see `plugins/simple-english/SOURCE.md`.
+
+## Client text guard (contributors)
+
+This repo is public. Client names, words from a client's messages or clips, and transcripts
+must never go in it, in a file or in a commit message. A guard refuses them. The words it looks
+for are kept in a private denylist **outside** the repo; the repo holds only the checker.
+
+1. Get the denylist file from Ashish and keep it outside any repo, for example
+   `~/.config/growtricity/client-denylist.txt`. One marker per line, matched without regard to
+   case or spacing; a line starting with `re:` is a regular expression; `#` starts a comment.
+2. Point the guard at it in your shell profile:
+   `export CLIENT_DENYLIST=~/.config/growtricity/client-denylist.txt`
+3. Turn on the hooks once per clone: `git config core.hooksPath .githooks`.
+   `pre-commit` checks the lines you add; `commit-msg` checks the message.
+
+Without `CLIENT_DENYLIST` it refuses every commit, so it never passes silently. A match names
+the file, line and denylist entry number, never the words. CI runs the same guard on every pull
+request and push to main, reading the denylist from the `CLIENT_DENYLIST_TEXT` repository
+secret (forks get only the transcript rule). Examples in skills are invented. Tests:
+`python3 scripts/test_client_guard.py`.
 
 ## License
 
