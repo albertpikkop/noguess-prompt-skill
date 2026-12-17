@@ -85,8 +85,8 @@ data, ask them to look at that row right then and confirm what is in it (for a p
 Customer, Bill no., Bill date, Bill amount and Received). If anything differs, they type
 nothing. After typing, have them read the row back to you, or read it yourself. Do not say it
 is saved until that read matches. For a new enquiry or a new bill, the row must be empty: before
-the owner types, they look at every cell you will fill in that row and confirm that each is
-empty. If any holds something, choose another row.
+the owner types, they look at every cell you will fill in that row (A to I for an enquiry, A to G
+and I to K for a bill) and confirm that each is empty. If any holds something, choose another row.
 
 ## Stage 1: find the sheet
 
