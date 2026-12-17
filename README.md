@@ -46,7 +46,7 @@ facts from assumptions, say what is missing, name the biggest unknown, ask the t
 easiest questions, recommend one small move, and wait. Without this step an agent
 sounds intelligent and assumes half the project.
 
-## The student kit: seven skills, one marketplace
+## The student kit: eight skills, one marketplace
 
 `noguess` is the method. Two thinking skills sit on it: `business-blueprint` (the plan, in
 three kept versions, in `plugins/business-blueprint`) and `churn-autopsy` (why customers
@@ -160,6 +160,8 @@ for Teachers course. The sorting rule, the do-not lines, the tell-before-change 
 `[PENDING]` instead of guessing, the check prompt, and NHA (Notas, Hechos, Archivos, the
 anti-hallucination method) are by [Ashish Punj](https://ashishpunj.com), who taught the
 method to lawyers in Mexico and teaches it in Chandigarh.
+
+The eighth, `simple-english`, gives short, plain replies. It is by AminBlg, MIT; see `plugins/simple-english/SOURCE.md`.
 
 ## License
 

@@ -1,11 +1,11 @@
 # Day one: setting up a student's machine
 
-Seven skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
+Eight skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
 three versions), `churn-autopsy` (why customers leave, counted before it is fixed),
 `live-shopping` (a live selling show on Instagram or Facebook, from comment to UPI),
 `build-first-crm` (a first CRM from the business truth), `build-first-crm-sheets` (a first CRM
 in your own Google Sheet; needs only the Google Drive and Sheets connector, signed in), `remotion-ffmpeg-video` (a first
-video). Do these steps once, in order.
+video), `simple-english` (short, plain replies). Do these steps once, in order.
 
 Only want the Google Sheets CRM (`build-first-crm-sheets`)? It needs no Node.js, no Supabase and
 no host: connect Google Drive and Google Sheets in your app (both), then install the skill. In ChatGPT, if your plan
@@ -62,6 +62,10 @@ claude plugin install build-first-crm-sheets@ashishpunj
 
 ```bash
 claude plugin install remotion-ffmpeg-video@ashishpunj
+```
+
+```bash
+claude plugin install simple-english@ashishpunj
 ```
 
 Then connect Supabase to Claude Code. The current command is on

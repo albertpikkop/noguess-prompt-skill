@@ -1,5 +1,11 @@
 # Changelog
 
+## simple-english 3.0.1-2, 17 December 2026
+
+Added to the marketplace: short, plain replies. Adapted from AminBlg/SimpleEnglish 3.0.1 (MIT) with the lite level and
+strict mode only; no hooks or scripts. Warnings, costs, approvals, waiting conditions, strength, certainty and the
+owner's format requests win over the wording rules.
+
 ## build-first-crm-sheets v0.1.0, 16 December 2026
 
 Who owes money honours Dues Next follow-up, and the new-sheet Balance formula reads amounts
