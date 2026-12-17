@@ -40,6 +40,19 @@ test('PDF: documentMessage with file name, mimetype, page count and a first-page
   fs.writeFileSync(path.join(dir, 'pdf-thumb.jpg'), d.jpegThumbnail)
 })
 
+test('PDF without pdf.js (Node 20): pdftoppm and pdfinfo give the preview and page count', async t => {
+  const { hasTool } = await import('../src/media.js')
+  if (!(await hasTool('pdftoppm'))) return t.skip('pdftoppm not installed')
+  const dir = tmpHome()
+  const pdf = path.join(dir, 'Three.pdf')
+  fs.writeFileSync(pdf, makePdf(3))
+  const prep = new MediaPrep({ tmpDir: path.join(dir, 'tmp'), usePdfjs: false })
+  const d = (await build((await prep.prepare(pdf, {})).content)).documentMessage
+  assert.equal(d.pageCount, 3)
+  assert.ok(d.jpegThumbnail.length > 1000)
+  assert.equal(jpegSize(Buffer.from(d.jpegThumbnail)).width, d.thumbnailWidth)
+})
+
 test('PNG and JPG: imageMessage with a thumbnail and the real size', async () => {
   const dir = tmpHome()
   const m = makeMedia(dir)

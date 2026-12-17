@@ -46,16 +46,18 @@ export function run(cmd, args, { timeout = 120000 } = {}) {
 }
 
 const probeCache = new Map()
-export async function hasTool(bin) {
+// ffmpeg and ffprobe answer -version; poppler's tools answer -v.
+export async function hasTool(bin, args = /pdf(toppm|info)$/.test(bin) ? ['-v'] : ['-version']) {
   if (probeCache.has(bin)) return probeCache.get(bin)
-  const ok = await run(bin, ['-version'], { timeout: 15000 }).then(() => true, () => false)
+  const ok = await run(bin, args, { timeout: 15000 }).then(() => true, () => false)
   probeCache.set(bin, ok)
   return ok
 }
 export function _resetToolCache() { probeCache.clear() }
 
 export class MediaPrep {
-  constructor({ ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', tmpDir, logger } = {}) {
+  constructor({ ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', tmpDir, logger, usePdfjs = true } = {}) {
+    this.usePdfjs = usePdfjs
     this.ffmpeg = ffmpeg
     this.ffprobe = ffprobe
     this.tmpDir = tmpDir
@@ -166,6 +168,7 @@ export class MediaPrep {
   async pdfPreview(file, width = 480) {
     let pages = null
     try {
+      if (!this.usePdfjs) throw new Error('pdf.js switched off')
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
       const { createCanvas } = await import('@napi-rs/canvas')
       const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(file)), isEvalSupported: false, verbosity: 0 }).promise
@@ -188,6 +191,11 @@ export class MediaPrep {
         await run('pdftoppm', ['-jpeg', '-f', '1', '-l', '1', '-scale-to-x', String(width), '-scale-to-y', '-1', '-singlefile', file, base])
         const jpeg = fs.readFileSync(`${base}.jpg`)
         const size = jpegSize(jpeg)
+        if (!pages && await hasTool('pdfinfo')) {
+          const info = await run('pdfinfo', [file]).catch(() => null)
+          const m = info?.stdout.match(/^Pages:\s+(\d+)/m)
+          if (m) pages = Number(m[1])
+        }
         return { jpeg, width: size?.width || width, height: size?.height || 0, pages }
       } finally { fs.rmSync(`${base}.jpg`, { force: true }) }
     }
