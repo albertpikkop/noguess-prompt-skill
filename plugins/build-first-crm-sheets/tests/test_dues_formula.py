@@ -22,7 +22,11 @@ CASES = [  # Bill amount, Received, Balance
     ("1,00,00,000", None, 10000000), ("120,000", None, 120000), ("12,000.50", None, 12000.5),
     ("1,2 00", None, "Fix amount"), ("12 00", None, "Fix amount"), (" ₹ 5,000 /-", None, 5000),
     ("1,23,45", None, "Fix amount"), (",500", None, "Fix amount"), ("1,000.5,0", None, "Fix amount"),
-    (1000, "1,2,0", "Fix amount"), (1000, "1,2 00", "Fix amount"), (1000, "12/5", "Fix amount"), (None, 500, "Fix amount"), (None, None, ""),
+    (1000, "1,2,0", "Fix amount"), (1000, "1,2 00", "Fix amount"), (1000, "12/5", "Fix amount"),
+    # A date typed into a number cell is stored as a serial number (1 Feb 2000 is 36557). The formula cannot tell it from
+    # an amount, so it counts it. That is why Dues F:G must be Plain text: see Stage 2 and the new-sheet steps.
+    (1000, 36557, -35557),
+    (None, 500, "Fix amount"), (None, None, ""),
 ]
 
 
@@ -45,9 +49,15 @@ def main():
             subprocess.run([office, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to",
                             "xlsx", "--outdir", str(tmp / "out"), str(tmp / "dues.xlsx")], check=True,
                            capture_output=True, timeout=180)
-        except (OSError, subprocess.SubprocessError) as problem:
-            print(f"SKIPPED: LibreOffice could not run here ({type(problem).__name__}), so nothing was checked")
+        except OSError as problem:
+            print(f"SKIPPED: LibreOffice could not start here ({problem}), so nothing was checked")
             return 0
+        except subprocess.CalledProcessError as problem:
+            print(f"FAIL: LibreOffice stopped with code {problem.returncode}\n{problem.stderr.decode(errors='replace')}")
+            return 1
+        except subprocess.TimeoutExpired:
+            print("FAIL: LibreOffice did not finish in 180 seconds")
+            return 1
         done = openpyxl.load_workbook(tmp / "out/dues.xlsx", data_only=True).active
         got = [done.cell(row, 8).value for row in range(2, len(CASES) + 2)]
     got = ["" if value is None else value for value in got]

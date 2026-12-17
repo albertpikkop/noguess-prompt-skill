@@ -3,8 +3,7 @@
 ## simple-english 3.0.1-3, 17 December 2026
 
 The examples in `rule-catalog.md` keep permission and add no actor, and `word-swaps.md` keeps an aim as an aim and
-points back to the section that wins. Chat rewrites get the same sentence-by-sentence check against the source as
-documents, and CHECK mode reports a rule conflict and leaves the source sentence as it is.
+points back to the section that wins.
 
 ## simple-english 3.0.1-2, 17 December 2026
 
@@ -31,8 +30,11 @@ Also in 0.1.0, after review: no customer data until the owner confirms General a
 the People with access list; before a payment, a retry or a success report the bill is checked by customer, bill
 number, date, amount and Received, also when the owner types it by hand; amounts take Indian or international comma
 grouping and refuse a space inside the number, tested on every sheet, new or in use; a bill is looked for on the whole
-tab before a new row and after an unclear write; dues come only from bills the owner gives or confirms. The test also
-skips, and says so, when LibreOffice is missing or cannot run.
+tab before a new row and after an unclear write; dues come only from bills the owner gives or confirms. Stage 2 also
+tests a bad Received amount and date-like inputs such as `12/5`; the bill is checked again before the second range of a
+Dues row; and a hand-typed new enquiry or bill goes only into a row that the owner has seen is empty. The test skips,
+and says so, only when LibreOffice cannot start; a failed conversion prints its error and fails. A date serial typed into
+a number cell is counted as an amount, which is why the amount cells are Plain text.
 
 ## business-blueprint v0.2.0, 8 October 2026
 
