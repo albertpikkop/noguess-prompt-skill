@@ -1,0 +1,12 @@
+{
+  "name": "whatsapp-gateway",
+  "version": "0.1.0",
+  "description": "Your own WhatsApp on your Mac or Windows laptop as a linked device (Baileys): list chats and groups, read and search the full local history, and, once you switch sending on, send paced texts, replies, mentions, PDFs, photos, videos and voice notes that show natively on the phone. One MCP server for Claude Code and Codex. Read-only by default.",
+  "author": {
+    "name": "Ashish Punj",
+    "url": "https://ashishpunj.com"
+  },
+  "homepage": "https://github.com/albertpikkop/noguess-prompt-skill",
+  "license": "MIT",
+  "keywords": ["whatsapp", "baileys", "mcp", "claude-code", "codex", "linked-device", "unofficial"]
+}

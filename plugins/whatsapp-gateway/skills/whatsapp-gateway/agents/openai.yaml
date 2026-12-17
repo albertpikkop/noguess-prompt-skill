@@ -1,0 +1,6 @@
+interface:
+  display_name: "WhatsApp gateway"
+  short_description: "Read, search and (when the owner allows) send on the owner's own WhatsApp"
+  default_prompt: "Use $whatsapp-gateway to check my WhatsApp status and list my latest chats."
+policy:
+  allow_implicit_invocation: true

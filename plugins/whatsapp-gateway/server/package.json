@@ -1,0 +1,29 @@
+{
+  "name": "whatsapp-gateway",
+  "version": "0.1.0",
+  "description": "Your own WhatsApp as a linked device (Baileys), with a local SQLite history and an MCP server for Claude Code and Codex.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "bin": {
+    "wa-gateway": "bin/wa-gateway.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/"
+  },
+  "dependencies": {
+    "baileys": "7.2.3",
+    "better-sqlite3": "^12.11.1",
+    "jimp": "^1.6.1",
+    "link-preview-js": "^4.0.4",
+    "pino": "^9.14.0",
+    "qrcode": "^1.5.4"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "^0.1.100",
+    "pdfjs-dist": "^5.7.284"
+  }
+}
