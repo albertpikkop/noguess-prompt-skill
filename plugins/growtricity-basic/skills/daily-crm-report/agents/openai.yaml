@@ -1,0 +1,6 @@
+interface:
+  display_name: "Daily CRM Report"
+  short_description: "Today's report from my Google Sheet CRM"
+  default_prompt: "Use $daily-crm-report to give me today's report from my CRM sheet."
+policy:
+  allow_implicit_invocation: true

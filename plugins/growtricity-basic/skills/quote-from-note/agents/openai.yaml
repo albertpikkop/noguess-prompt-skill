@@ -1,0 +1,6 @@
+interface:
+  display_name: "Quote or Bill from a Note"
+  short_description: "A quote or bill from one line"
+  default_prompt: "Use $quote-from-note to turn this note into a quote."
+policy:
+  allow_implicit_invocation: true
