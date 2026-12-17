@@ -1,0 +1,20 @@
+{
+  "name": "growtricity-basic",
+  "version": "0.1.0",
+  "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video and meta-growth-system, plus four small skills for the class map: a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp chat link and QR, and a one-page website.",
+  "author": {
+    "name": "Ashish Punj",
+    "url": "https://ashishpunj.com"
+  },
+  "homepage": "https://github.com/albertpikkop/noguess-prompt-skill",
+  "license": "MIT",
+  "keywords": ["growtricity", "basic-course", "small-business", "india", "claude-code", "codex"],
+  "dependencies": [
+    "noguess",
+    "business-blueprint",
+    "simple-english",
+    "build-first-crm-sheets",
+    "remotion-ffmpeg-video",
+    "meta-growth-system"
+  ]
+}

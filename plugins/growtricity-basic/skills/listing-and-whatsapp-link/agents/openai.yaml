@@ -1,0 +1,6 @@
+interface:
+  display_name: "Google Listing + WhatsApp Link"
+  short_description: "Check my Google listing, make a chat link and QR"
+  default_prompt: "Use $listing-and-whatsapp-link to check my Google listing and make my WhatsApp link and QR."
+policy:
+  allow_implicit_invocation: true

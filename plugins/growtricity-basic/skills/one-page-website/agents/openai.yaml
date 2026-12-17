@@ -1,0 +1,6 @@
+interface:
+  display_name: "One-Page Website"
+  short_description: "A simple one-page site for my business"
+  default_prompt: "Use $one-page-website to make a one-page website for my business."
+policy:
+  allow_implicit_invocation: true

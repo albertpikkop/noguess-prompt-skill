@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "ashishpunj",
-  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). One marketplace, eight installs.",
+  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). meta-growth-system (Meta ads, WhatsApp Cloud API and daily content, safely). growtricity-basic installs the Basic course kit in one go. One marketplace, ten installs.",
   "owner": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"
@@ -100,6 +100,31 @@
       "source": "./plugins/simple-english",
       "category": "productivity",
       "homepage": "https://github.com/AminBlg/SimpleEnglish"
+    },
+    {
+      "name": "meta-growth-system",
+      "description": "Turn BUSINESS-TRUTH.md into a measurable Meta Ads and WhatsApp Cloud API system: read-only first, paused ads first, test recipient first, approval before spend or customer messages. Also one daily recording into one long video and up to five shorts.",
+      "author": {
+        "name": "Ashish Punj",
+        "url": "https://ashishpunj.com"
+      },
+      "source": {
+        "source": "github",
+        "repo": "albertpikkop/meta-growth-system-skill"
+      },
+      "category": "productivity",
+      "homepage": "https://github.com/albertpikkop/meta-growth-system-skill"
+    },
+    {
+      "name": "growtricity-basic",
+      "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video and meta-growth-system, plus a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp link and QR, and a one-page website.",
+      "author": {
+        "name": "Ashish Punj",
+        "url": "https://ashishpunj.com"
+      },
+      "source": "./plugins/growtricity-basic",
+      "category": "productivity",
+      "homepage": "https://github.com/albertpikkop/noguess-prompt-skill"
     }
   ]
 }
