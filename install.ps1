@@ -14,6 +14,24 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Write-Host 'Git is missing. Install Git for Windows from https://git-scm.com, then run this line again.'
   exit 1
 }
+# Delete a folder the kit installed. A link or junction found inside is removed itself, never
+# followed, so nothing outside the folder is touched (Remove-Item -Recurse may follow junctions).
+function Remove-KitFolder([string]$Path) {
+  foreach ($c in Get-ChildItem -LiteralPath $Path -Force) {
+    if ($c.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+      if ($c.PSIsContainer) {
+        cmd /c rmdir "$($c.FullName)"
+        if (Test-Path -LiteralPath $c.FullName) { throw "Could not remove the link $($c.FullName)" }
+      } else { [IO.File]::Delete($c.FullName) }
+    } elseif ($c.PSIsContainer) {
+      Remove-KitFolder $c.FullName
+    } else {
+      $c.Attributes = 'Normal'
+      [IO.File]::Delete($c.FullName)
+    }
+  }
+  [IO.Directory]::Delete($Path, $false)
+}
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ('gt-kit-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $Tmp | Out-Null
 $Skipped = @()
@@ -49,8 +67,7 @@ try {
         $Skipped += $Name
         continue
       }
-      # .NET deletes a link found inside the folder without following it; Remove-Item may follow it.
-      [IO.Directory]::Delete($Item.FullName, $true)
+      Remove-KitFolder $Item.FullName
     }
     Copy-Item -Recurse -LiteralPath $s -Destination $Target
     Set-Content -LiteralPath (Join-Path $Target $Mark) -Value 'Installed by the Growtricity Basic kit installer. It may replace this folder on the next run.'

@@ -22,7 +22,7 @@ function New-Case {
   New-FakeRepo (Join-Path $t 'git') 'remotion-ffmpeg-video-skill' @('remotion-ffmpeg-video')
   New-FakeRepo (Join-Path $t 'git') 'meta-growth-system-skill' @('meta-growth-system', 'build-meta-ads')
   $env:CODEX_HOME = Join-Path $t 'codex'
-  $env:GT_KIT_GIT_BASE = (Join-Path $t 'git')
+  $env:GT_KIT_GIT_BASE = 'file:///' + ((Join-Path $t 'git') -replace '\\', '/')
   return $t
 }
 
