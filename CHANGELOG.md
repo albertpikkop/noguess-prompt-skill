@@ -8,8 +8,11 @@ meta-growth-system (now in the marketplace, from its own repo), so Claude Code i
 one command. It carries four new skills with invented examples: quote-from-note, daily-crm-report,
 listing-and-whatsapp-link and one-page-website. Codex: `agents/openai.yaml` for noguess,
 business-blueprint, simple-english and the four new skills, and `install.sh` / `install.ps1`, which
-copy the kit into `~/.codex/skills`. Added the client text guard from remotion-ffmpeg-video-skill
-(hooks, CI, tests). Tried in a throwaway HOME on Linux for Claude Code 2.1.346 and Codex 0.172.0;
+copy the kit into `~/.codex/skills`. They replace only folders they installed themselves (a `.growtricity-kit` marker
+inside), and refuse links, junctions and anything else; `scripts/test_install.py` and
+`scripts/test_install.ps1` test that in CI on Linux, macOS and Windows. Added the client text guard from remotion-ffmpeg-video-skill
+(hooks, CI, tests); here it also checks merge commits and refuses a denylist with a broken
+regular expression. Tried in a throwaway HOME on Linux for Claude Code 2.1.346 and Codex 0.172.0;
 `install.ps1` was read, not run.
 
 ## simple-english 3.0.1-3, 17 December 2026

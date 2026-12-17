@@ -14,7 +14,7 @@ Two rules:
 
     python3 scripts/client_guard.py --staged             pre-commit: staged changes
     python3 scripts/client_guard.py --message FILE       commit-msg: the message being written
-    python3 scripts/client_guard.py --range BASE..HEAD   CI: every commit in the range, messages included
+    python3 scripts/client_guard.py --range BASE..HEAD   CI: every commit in the range, merges and messages included
 Add --no-denylist-ok to run only rule 2 when no denylist is available (CI on a fork's pull
 request). Without it, a missing denylist is a refusal: the guard fails closed.
 Exit 0 when clean; otherwise every problem, and exit 1.
@@ -35,6 +35,10 @@ TRANSCRIPT_KEYS = {"startms", "endms", "transcription", "offsets", "heard"}
 TEMPLATE = re.compile(r"(^|/)template/")
 
 
+class BadDenylist(Exception):
+    """The denylist exists but cannot be used: the guard fails closed."""
+
+
 def load_denylist(path=None):
     """The markers as (entry number, compiled pattern). None when no denylist is set or found."""
     path = path or os.environ.get("CLIENT_DENYLIST", "")
@@ -50,7 +54,10 @@ def load_denylist(path=None):
             if not line or line.startswith("#"):
                 continue
             if line.startswith("re:"):
-                pat = re.compile(line[3:], re.IGNORECASE)
+                try:
+                    pat = re.compile(line[3:], re.IGNORECASE)
+                except re.error:
+                    raise BadDenylist(f"denylist entry {i} is not a valid regular expression (pattern not shown)")
             else:
                 words = [re.escape(w) for w in line.split()]
                 pat = re.compile(r"\s+".join(words), re.IGNORECASE)
@@ -152,7 +159,11 @@ def main(argv):
     if not argv or argv[0] not in ("--staged", "--message", "--range"):
         print(__doc__)
         return 2
-    deny = load_denylist()
+    try:
+        deny = load_denylist()
+    except BadDenylist as e:
+        print(f"Refused: {e}. Fix the private denylist file.")
+        return 1
     if deny is None and not allow_missing:
         print("Refused: no client denylist. " + SETUP)
         return 1
@@ -169,10 +180,15 @@ def main(argv):
         bad = check_message(text, deny)
     else:
         rng = argv[1]
-        for sha in git("rev-list", "--no-merges", rng).split():
+        for sha in git("rev-list", rng).split():
             short = sha[:7]
             bad += check_message(git("log", "-1", "--format=%B", sha), deny, f"commit {short} message")
-            diff = git("show", "-U0", "--no-color", "--format=", "--diff-filter=ACMR", sha)
+            if len(git("rev-list", "--parents", "-n", "1", sha).split()) > 2:
+                # A merge: check everything it brings in against its first parent, so text added
+                # while resolving a conflict (or a merged branch outside the range) is seen too.
+                diff = git("diff", "-U0", "--no-color", "--diff-filter=ACMR", f"{sha}^1", sha)
+            else:
+                diff = git("show", "-U0", "--no-color", "--format=", "--diff-filter=ACMR", sha)
             bad += check_diff(diff, lambda p, s=sha: subprocess.run(["git", "show", f"{s}:{p}"], capture_output=True).stdout,
                               deny, f"commit {short}: ")
     if bad:

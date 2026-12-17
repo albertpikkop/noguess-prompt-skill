@@ -104,6 +104,43 @@ git("add", "-A")
 git("commit", "-q", "--no-verify", "-m", "clean words")
 check("range with a marker in an added line", guard(d, env, "--range", f"{base}..HEAD"), 1)
 
+# A merge commit: text added while merging, and the merge message, are checked too.
+d, env, git = new_repo()
+base = git("rev-parse", "HEAD").stdout.strip()
+git("checkout", "-q", "-b", "side")
+write(d, "s.md", "side\n")
+git("add", "-A")
+git("commit", "-q", "-m", "side work")
+git("checkout", "-q", "main")
+write(d, "m.md", "main\n")
+git("add", "-A")
+git("commit", "-q", "-m", "main work")
+git("merge", "-q", "--no-ff", "--no-commit", "side")
+write(d, "m.md", f"main\n{MARKER}\n")
+git("add", "-A")
+git("commit", "-q", "--no-verify", "-m", "merge side")
+check("range with a marker added inside a merge commit", guard(d, env, "--range", f"{base}..HEAD"), 1)
+d, env, git = new_repo()
+base = git("rev-parse", "HEAD").stdout.strip()
+git("checkout", "-q", "-b", "side")
+git("commit", "-q", "--allow-empty", "-m", "side work")
+git("checkout", "-q", "main")
+git("commit", "-q", "--allow-empty", "-m", "main work")
+git("merge", "-q", "--no-ff", "--no-verify", "-m", f"merge {MARKER}", "side")
+check("range with a marker in a merge message", guard(d, env, "--range", f"{base}..HEAD"), 1)
+git("commit", "-q", "--allow-empty", "-m", "later")
+check("clean merge range passes", guard(d, env, "--range", "HEAD~1..HEAD"), 0)
+
+# A broken regular expression in the denylist fails closed, without showing the pattern.
+d, env, git = new_repo()
+bad = d.parent / (d.name + "-bad-denylist.txt")
+bad.write_text("re:(unclosed kite\n")
+r = guard(d, {**env, "CLIENT_DENYLIST": str(bad)}, "--staged")
+check("invalid denylist regex: refused", r, 1)
+if "unclosed" in r.stdout + r.stderr:
+    failed += 1
+    print("FAIL invalid denylist regex: the pattern was printed")
+
 # The hooks, through a real git commit.
 d, env, git = new_repo()
 git("config", "core.hooksPath", ".githooks")

@@ -80,7 +80,7 @@ If you added this marketplace before and it says the plugin is not found, run
 **Codex (the Codex app or the Codex CLI, with ChatGPT Plus), on a Mac** (Terminal):
 
 ```bash
-cd "$(mktemp -d)" && git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill kit && sh kit/install.sh
+d=$(mktemp -d) && { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d/kit" && sh "$d/kit/install.sh"; rm -rf "$d"; }
 ```
 
 If the Mac asks to install "command line developer tools", say Install, wait, and paste the line again.
@@ -88,12 +88,14 @@ If the Mac asks to install "command line developer tools", say Install, wait, an
 **Codex, on Windows** (PowerShell). Install Git for Windows from git-scm.com first, if you do not have it.
 
 ```powershell
-$d = Join-Path $env:TEMP ("gt-kit-" + (Get-Random)); git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill $d; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File "$d\install.ps1" }; Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue
+$d = Join-Path $env:TEMP ("gt-kit-" + [guid]::NewGuid()); if (New-Item -ItemType Directory -Path $d -ErrorAction SilentlyContinue) { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d\kit"; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File "$d\kit\install.ps1" }; Remove-Item -Recurse -Force $d }
 ```
 
 The Codex installer copies the skills into your `.codex/skills` folder (`~/.codex/skills` on a
 Mac, `%USERPROFILE%\.codex\skills` on Windows). It needs no admin rights and downloads nothing
-except these public GitHub repos. Close Codex, open it again, and type `$` to see the skills.
+except these public GitHub repos. It downloads into a new temporary folder and deletes only
+that folder afterwards. It replaces only skill folders it installed itself: if you already have
+a folder with the same name, it leaves it alone, says SKIPPED, and asks you to move it. Close Codex, open it again, and type `$` to see the skills.
 Run the same line again later to update.
 
 **Check it worked**: in a new chat, type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The

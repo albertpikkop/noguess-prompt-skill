@@ -1,21 +1,26 @@
 # Growtricity Basic kit for Codex on Windows. Copies the kit's skills into
 # $env:CODEX_HOME\skills (default %USERPROFILE%\.codex\skills), where Codex finds them on its
 # next start. No admin rights. The only network use is git clone of two public repos.
-# Re-run it to update.
+# Re-run it to update. It replaces only folders it installed itself (they hold a
+# .growtricity-kit file). A folder of the same name that it did not install, a link or junction,
+# or anything outside the skills folder is left untouched and reported.
 $ErrorActionPreference = 'Stop'
 $Kit = $PSScriptRoot
 $CodexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $Dest = Join-Path $CodexHome 'skills'
+$Base = if ($env:GT_KIT_GIT_BASE) { $env:GT_KIT_GIT_BASE } else { 'https://github.com/albertpikkop' }  # GT_KIT_GIT_BASE: for tests only
+$Mark = '.growtricity-kit'
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Write-Host 'Git is missing. Install Git for Windows from https://git-scm.com, then run this line again.'
   exit 1
 }
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ('gt-kit-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $Tmp | Out-Null
+$Skipped = @()
 try {
   Write-Host 'Downloading the video and Meta skills...'
   foreach ($r in 'remotion-ffmpeg-video-skill', 'meta-growth-system-skill') {
-    git clone -q --depth 1 "https://github.com/albertpikkop/$r" (Join-Path $Tmp $r)
+    git clone -q --depth 1 "$Base/$r" (Join-Path $Tmp $r)
     if ($LASTEXITCODE -ne 0) { throw "git clone of $r failed" }
   }
   $Skills = @(
@@ -28,15 +33,34 @@ try {
   $Skills += (Get-ChildItem -Directory (Join-Path $Kit 'plugins/growtricity-basic/skills')).FullName
   $Skills += (Get-ChildItem -Directory (Join-Path $Tmp 'meta-growth-system-skill/skills')).FullName
   New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+  $DestItem = Get-Item -LiteralPath $Dest -Force
+  $DestReal = $DestItem.FullName.TrimEnd('\', '/')
   foreach ($s in $Skills) {
-    if (-not (Test-Path (Join-Path $s 'SKILL.md'))) { throw "Missing $s\SKILL.md" }
+    if (-not (Test-Path -LiteralPath (Join-Path $s 'SKILL.md'))) { throw "Missing $s\SKILL.md" }
     $Name = Split-Path $s -Leaf
-    $Target = Join-Path $Dest $Name
-    if (Test-Path $Target) { Remove-Item -Recurse -Force $Target }
-    Copy-Item -Recurse $s $Target
+    $Target = Join-Path $DestReal $Name
+    $Item = Get-Item -LiteralPath $Target -Force -ErrorAction SilentlyContinue
+    if ($Item) {
+      $IsLink = [bool]($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+      $Parent = Split-Path $Item.FullName.TrimEnd('\', '/') -Parent
+      $Ours = Test-Path -LiteralPath (Join-Path $Item.FullName $Mark) -PathType Leaf
+      if ($IsLink -or -not $Item.PSIsContainer -or ($Parent -ne $DestReal) -or -not $Ours) {
+        Write-Host "  SKIPPED ${Name}: $Target was not installed by this kit (or is a link), left untouched."
+        $Skipped += $Name
+        continue
+      }
+      # .NET deletes a link found inside the folder without following it; Remove-Item may follow it.
+      [IO.Directory]::Delete($Item.FullName, $true)
+    }
+    Copy-Item -Recurse -LiteralPath $s -Destination $Target
+    Set-Content -LiteralPath (Join-Path $Target $Mark) -Value 'Installed by the Growtricity Basic kit installer. It may replace this folder on the next run.'
     Write-Host "  installed $Name"
   }
-  Write-Host "Done. Skills are in $Dest. Close Codex and open it again, then type `$ to see them."
+  if ($Skipped.Count -gt 0) {
+    Write-Host "Not installed: $($Skipped -join ', '). A folder with that name is already in $DestReal. Move it away yourself, then run this line again."
+    exit 1
+  }
+  Write-Host "Done. Skills are in $DestReal. Close Codex and open it again, then type `$ to see them."
 } finally {
   Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
 }

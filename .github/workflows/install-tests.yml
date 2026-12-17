@@ -1,0 +1,29 @@
+# The Codex installers: install.sh on Linux and macOS, install.ps1 on Windows (PowerShell 5.1
+# and 7). No network beyond checkout: the tests use made-up local repos and a throwaway CODEX_HOME.
+name: install-tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  install-sh:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh tests
+        run: python3 scripts/test_install.py
+  install-ps1:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 tests, Windows PowerShell 5.1
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test_install.ps1
+      - name: install.ps1 tests, PowerShell 7
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/test_install.ps1
