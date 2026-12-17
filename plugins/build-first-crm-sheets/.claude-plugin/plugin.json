@@ -1,0 +1,12 @@
+{
+  "name": "build-first-crm-sheets",
+  "version": "0.1.0",
+  "description": "A first CRM in your own Google Drive: Google Sheets is the database. Enquiries, follow-ups, unpaid bills and message drafts, read and written through your agent's Google connector. No server, no keys, nothing sent automatically.",
+  "author": {
+    "name": "Ashish Punj",
+    "url": "https://ashishpunj.com"
+  },
+  "homepage": "https://github.com/albertpikkop/noguess-prompt-skill",
+  "license": "MIT",
+  "keywords": ["crm", "google-sheets", "google-drive", "small-business", "noguess", "agent-skills", "claude-code", "codex"]
+}
