@@ -220,8 +220,9 @@ test('a tampered pending edit cannot point outside the skills folder', () => {
   const outside = path.join(t, 'outside');
   fs.mkdirSync(outside);
   fs.writeFileSync(path.join(outside, 'SKILL.md'), 'keep me\n');
+  const original = JSON.parse(fs.readFileSync(rec, 'utf8'));
   for (const bad of [{ skill: '../outside' }, { file: '../../outside/SKILL.md' }, { file: path.join(outside, 'SKILL.md') }]) {
-    const data = { ...JSON.parse(fs.readFileSync(rec, 'utf8')), ...bad };
+    const data = { ...original, ...bad };
     fs.writeFileSync(rec, JSON.stringify(data));
     assert.equal(ki(['apply', '--id', p.out.id]).code, 2, JSON.stringify(bad));
   }
@@ -235,8 +236,8 @@ test('links are refused: a linked AGENTS.md, a linked assistant-changes, a linke
   fs.writeFileSync(path.join(outside, 'AGENTS.md'), 'keep me\n');
   fs.symlinkSync(path.join(outside, 'AGENTS.md'), path.join(work, 'AGENTS.md'));
   assert.equal(ki(['add', '--what', 'x', '--rule', 'y']).code, 2);
+  assert.ok(!fs.existsSync(path.join(work, 'LESSONS.md')), 'a refused add saves no lesson');
   fs.unlinkSync(path.join(work, 'AGENTS.md'));
-  fs.rmSync(path.join(work, 'LESSONS.md'), { force: true });
   fs.symlinkSync(outside, path.join(work, 'assistant-changes'), 'dir');
   assert.equal(ki(['propose', '--skill', 'quote-from-note', '--old', '1. Read the note.', '--new', 'x', '--why', 'x']).code, 2);
   const linkedWork = path.join(t, 'linked-work');

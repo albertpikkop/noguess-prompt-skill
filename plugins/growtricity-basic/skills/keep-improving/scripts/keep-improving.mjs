@@ -227,13 +227,16 @@ function cmdAdd(opts) {
   if (skill && !NAME_RE.test(skill)) throw new Refused('--skill must be a skill name like remotion-ffmpeg-video');
   if (kind && !KIND_RE.test(kind)) throw new Refused('--kind must be a short slug like captions-too-long');
 
+  // Check both files before writing either, so a refusal leaves no half-saved lesson.
+  const file = instructionsFile(agent);
+  safePath(work, LESSONS);
+  safePath(work, file);
+  const text = readIn(work, file);
   const old = readIn(work, LESSONS);
   const header = '# Lessons\n\nOne line for each lesson: what happened, and the rule for next time.\n\n';
   const lessons = `${old === null ? header : old.endsWith('\n') ? old : `${old}\n`}${lessonLine(date, skill, kind, what, rule)}\n`;
   writeIn(work, LESSONS, lessons);
 
-  const file = instructionsFile(agent);
-  const text = readIn(work, file);
   const existing = rulesIn(text);
   const isDup = existing.some((r) => normalise(r) === normalise(rule));
   if (!isDup) writeIn(work, file, addRule(text, rule));
@@ -290,6 +293,7 @@ function appendLog(work, line) {
 function skillFile(skills, skill, file) {
   if (!NAME_RE.test(skill)) throw new Refused('--skill must be a skill name like remotion-ffmpeg-video');
   if (!/\.md$/i.test(file)) throw new Refused('Only .md files in a skill can be edited');
+  if (path.isAbsolute(file) || path.win32.isAbsolute(file) || /^[A-Za-z]:/.test(file)) throw new Refused(`Path refused: ${file}`);
   const dir = path.join(skills, skill);
   realDir(dir, `Skill ${skill}`);
   const target = safePath(skills, `${skill}/${file}`);
