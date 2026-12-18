@@ -1,7 +1,7 @@
 {
   "name": "growtricity-basic",
-  "version": "0.2.0",
-  "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video, meta-growth-system and whatsapp-gateway (your own WhatsApp for the agent, read-only until you switch sending on), plus four small skills for the class map: a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp chat link and QR, and a one-page website.",
+  "version": "0.3.0",
+  "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video (with the Raw to Reel recipe), meta-growth-system and whatsapp-gateway (your own WhatsApp for the agent, read-only until you switch sending on), plus growtricity-start (type \"start\" or \"class 1\" to \"class 4\"), keep-improving (lessons from your corrections, so the assistant improves), a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp chat link and QR, and a one-page website.",
   "author": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"

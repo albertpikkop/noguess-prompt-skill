@@ -2,6 +2,7 @@
 # Growtricity Basic kit for Codex (Mac and Linux). Copies the kit's skills into
 # $CODEX_HOME/skills (default ~/.codex/skills), where Codex finds them on its next start.
 # No sudo. The only network use is git clone of two public repos. Re-run it to update.
+# The kit includes growtricity-start (type "start") and keep-improving.
 # It replaces only folders it installed itself (they hold a .growtricity-kit file). A folder
 # of the same name that it did not install, a link, or anything outside the skills folder is
 # left untouched and reported.
@@ -19,6 +20,11 @@ trap 'rm -rf "$TMP"' EXIT
 echo "Downloading the video and Meta skills..."
 git clone -q --depth 1 "$BASE/remotion-ffmpeg-video-skill" "$TMP/remotion"
 git clone -q --depth 1 "$BASE/meta-growth-system-skill" "$TMP/meta"
+# Class 2 needs the Raw to Reel recipe (remotion-ffmpeg-video-skill c4b68e7 or later).
+for f in references/raw-to-reel.md template/raw-to-reel/README.md; do
+  [ -f "$TMP/remotion/skills/remotion-ffmpeg-video/$f" ] || {
+    echo "The video skill download has no Raw to Reel ($f). Nothing installed. Run this line again later."; exit 1; }
+done
 mkdir -p "$DEST"
 DEST_REAL=$(cd "$DEST" && pwd -P)
 SKIPPED=""

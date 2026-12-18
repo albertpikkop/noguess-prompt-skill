@@ -1,5 +1,24 @@
 # noguess
 
+> **Growtricity Basic course, day one: one line installs the whole kit into Codex.**
+>
+> Mac (Terminal):
+>
+> ```bash
+> d=$(mktemp -d) && { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d/kit" && sh "$d/kit/install.sh"; rm -rf "$d"; }
+> ```
+>
+> Windows (PowerShell; Git for Windows first):
+>
+> ```powershell
+> $d = Join-Path $env:TEMP ("gt-kit-" + [guid]::NewGuid()); if (New-Item -ItemType Directory -Path $d -ErrorAction SilentlyContinue) { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d\kit"; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File "$d\kit\install.ps1" }; Remove-Item -Recurse -Force $d }
+> ```
+>
+> Claude Code (Mac or Windows): `claude plugin install growtricity-basic --marketplace albertpikkop/noguess-prompt-skill`
+>
+> Then close Codex, open it again, and type `start`. Details:
+> [Growtricity Basic course: one install](#growtricity-basic-course-one-install).
+
 **Make your AI stop guessing.** 95% vs 63% in blind tests. A skill for Claude Code, Codex, Cursor and
 any agent that reads `SKILL.md`. The method inside is TCE + NHA; students say "TCE this", the command is `noguess`, and `/tce` still works as an alias. It turns a raw ask or a brain dump into a copy-ready
 prompt with three parts, Task, Context, Expectations, and marks every gap `[PENDING]`
@@ -48,16 +67,34 @@ sounds intelligent and assumes half the project.
 
 ## Growtricity Basic course: one install
 
-For class 1 of the Growtricity Basic course. One line installs the whole kit: `noguess`,
-`business-blueprint`, `simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video`, the
-four `meta-growth-system` skills, `whatsapp-gateway` (your own WhatsApp for the agent; read-only
-until you switch sending on, see [its README](plugins/whatsapp-gateway/README.md)), and four
-small skills for the class map:
+For day one of the Growtricity Basic course. One line installs the whole kit: `noguess`,
+`business-blueprint`, `simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video` (with
+the Raw to Reel recipe and template for class 2), the four `meta-growth-system` skills,
+`whatsapp-gateway` (your own WhatsApp for the agent; read-only until you switch sending on, see
+[its README](plugins/whatsapp-gateway/README.md)), and six small skills:
 
-- `quote-from-note`: a quote or a bill from a one-line note (class 1 and 3).
+- `growtricity-start`: type `start`, or `class 1` to `class 4`. Shows that class's goal, its
+  skills, the steps in order and what you have at the end. Every skill in the kit is mapped
+  to a class there.
+- `keep-improving`: say `that was wrong` or `remember this`. It writes a dated lesson to
+  `LESSONS.md` in your work folder and the rule to `AGENTS.md` (Codex) or `CLAUDE.md` (Claude).
+  When the same lesson comes back twice for one skill, it shows the exact edit to your copy of
+  that skill and makes it only after your yes, with a backup and undo. `improve my assistant`
+  merges the rules once a week. It never sends or uploads anything.
+- `quote-from-note`: a quote or a bill from a one-line note (class 3).
 - `daily-crm-report`: today's report from your Google Sheet CRM (class 3).
 - `listing-and-whatsapp-link`: check your Google listing, make a WhatsApp chat link and its QR (class 4).
-- `one-page-website`: a simple one-page website for your business.
+- `one-page-website`: a simple one-page website with a WhatsApp button (class 4).
+
+The class map, as the owner sees it after typing `start`:
+
+| Class | Goal | Skills |
+|---|---|---|
+| 1 | Your plan (PLAN-v0, then PLAN-v1) and your laptop ready | business-blueprint, noguess, simple-english, keep-improving, growtricity-start |
+| 2 | A reel from your own phone video, posted by you | remotion-ffmpeg-video (Raw to Reel), create-meta-content |
+| 3 | WhatsApp enquiries into your own Google Sheet CRM, replies drafted for you | build-first-crm-sheets, whatsapp-gateway, quote-from-note, daily-crm-report |
+| 4 | A one-page website with a WhatsApp button and your first Meta ad | one-page-website, listing-and-whatsapp-link, meta-growth-system, build-meta-ads |
+| After | The official WhatsApp Business Platform | connect-meta-whatsapp |
 
 You need the agent installed and signed in first. Copy the line for your agent, paste it,
 press Enter. Nothing else to type.
@@ -74,7 +111,7 @@ claude plugin install growtricity-basic --marketplace albertpikkop/noguess-promp
 claude plugin install growtricity-basic --marketplace albertpikkop/noguess-prompt-skill
 ```
 
-It adds the marketplace and installs the bundle with its seven parts. If it says the option
+It adds the marketplace and installs the bundle with its seven parts (the kit's own six skills come with it). If it says the option
 `--marketplace` is unknown, run `claude update` first (it needs Claude Code 2.1.292 or newer).
 If you added this marketplace before and it says the plugin is not found, run
 `claude plugin marketplace update ashishpunj` and then `claude plugin install growtricity-basic@ashishpunj`.
@@ -96,12 +133,13 @@ $d = Join-Path $env:TEMP ("gt-kit-" + [guid]::NewGuid()); if (New-Item -ItemType
 The Codex installer copies the skills into your `.codex/skills` folder (`~/.codex/skills` on a
 Mac, `%USERPROFILE%\.codex\skills` on Windows). It needs no admin rights and downloads nothing
 except these public GitHub repos. It downloads into a new temporary folder and deletes only
-that folder afterwards. It replaces only skill folders it installed itself: if you already have
+that folder afterwards. If the video skill it downloads has no Raw to Reel recipe, it stops before
+copying anything. It replaces only skill folders it installed itself: if you already have
 a folder with the same name, it leaves it alone, says SKIPPED, and asks you to move it. If Node.js 20 or newer is installed, it also registers the WhatsApp gateway's tools with Codex
 (their packages download the first time you use them). Close Codex, open it again, and type `$` to see the skills.
 Run the same line again later to update.
 
-**Check it worked**: in a new chat, type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
+**Check it worked**: in a new chat, type `start`: the reply is the four classes. Then type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
 reply must show the sums (2 x 650 = 1,300, total 1,400) and invent no GST and no bill number.
 
 ## The student kit: eight skills, one marketplace

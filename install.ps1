@@ -1,7 +1,8 @@
 # Growtricity Basic kit for Codex on Windows. Copies the kit's skills into
 # $env:CODEX_HOME\skills (default %USERPROFILE%\.codex\skills), where Codex finds them on its
 # next start. No admin rights. The only network use is git clone of two public repos.
-# Re-run it to update. It replaces only folders it installed itself (they hold a
+# Re-run it to update. The kit includes growtricity-start (type "start") and keep-improving.
+# It replaces only folders it installed itself (they hold a
 # .growtricity-kit file). A folder of the same name that it did not install, a link or junction,
 # or anything outside the skills folder is left untouched and reported.
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,13 @@ try {
   foreach ($r in 'remotion-ffmpeg-video-skill', 'meta-growth-system-skill') {
     git clone -q --depth 1 "$Base/$r" (Join-Path $Tmp $r)
     if ($LASTEXITCODE -ne 0) { throw "git clone of $r failed" }
+  }
+  # Class 2 needs the Raw to Reel recipe (remotion-ffmpeg-video-skill c4b68e7 or later).
+  foreach ($f in 'references/raw-to-reel.md', 'template/raw-to-reel/README.md') {
+    if (-not (Test-Path -LiteralPath (Join-Path $Tmp "remotion-ffmpeg-video-skill/skills/remotion-ffmpeg-video/$f"))) {
+      Write-Host "The video skill download has no Raw to Reel ($f). Nothing installed. Run this line again later."
+      exit 1
+    }
   }
   $Skills = @(
     (Join-Path $Kit 'plugins/noguess/skills/noguess'),

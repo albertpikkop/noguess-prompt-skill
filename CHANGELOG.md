@@ -1,5 +1,24 @@
 # Changelog
 
+## growtricity-basic v0.3.0, 18 December 2026
+
+Day one in one install, mapped to the four classes. Two new skills in the kit:
+`growtricity-start` (type `start`, or `class 1` to `class 4`: the goal, the skills, the steps in
+order and the finished thing; every kit skill is mapped once, `connect-meta-whatsapp` under
+"after the course") and `keep-improving` (a dated lesson in `LESSONS.md` and a deduplicated rule
+under `## Lessons` in `AGENTS.md` or `CLAUDE.md`; the same lesson twice for one skill gives an
+exact diff for the owner's local copy, applied only after a yes, with a backup, a CHANGELOG line
+in `assistant-changes/` and undo; a weekly merge; a feedback note for Growtricity that is refused
+while it holds numbers, money, emails, handles or links, and is never sent). Its
+`scripts/keep-improving.mjs` writes only in the work folder, its instructions file and the local
+skills folder, and refuses links. `install.sh` and `install.ps1` now stop before copying anything
+when the downloaded video skill has no Raw to Reel reference and template (remotion-ffmpeg-video-skill
+c4b68e7 or later). README and SETUP show the one-line install at the top. Tests: the start-here map
+against what the installer lands, the Raw to Reel check, `install.ps1` and `install.sh` copying the
+same kit skills, and 16 keep-improving tests in CI on Linux, macOS and Windows, Node 20 and 22.
+`install.ps1` was read here, not run; CI runs it on Windows. Also `orca.yaml` with
+`scripts/orca-setup.sh`, the setup for a new worktree of this repo.
+
 ## whatsapp-gateway v0.1.0, 17 December 2026
 
 A new plugin: the owner's own WhatsApp as a linked device, built on Baileys 7.2.3. One local

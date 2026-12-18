@@ -7,20 +7,28 @@ $script:Failed = 0
 $env:GIT_AUTHOR_NAME = 't'; $env:GIT_AUTHOR_EMAIL = 't@example.com'
 $env:GIT_COMMITTER_NAME = 't'; $env:GIT_COMMITTER_EMAIL = 't@example.com'
 
-function New-FakeRepo($Base, $Name, $Skills) {
+$RawToReel = @('references/raw-to-reel.md', 'template/raw-to-reel/README.md')
+$Meta = @('meta-growth-system', 'build-meta-ads', 'connect-meta-whatsapp', 'create-meta-content')
+
+function New-FakeRepo($Base, $Name, $Skills, $Extra = @()) {
   $d = Join-Path $Base $Name
   foreach ($s in $Skills) {
     New-Item -ItemType Directory -Force -Path (Join-Path $d "skills/$s") | Out-Null
     Set-Content -LiteralPath (Join-Path $d "skills/$s/SKILL.md") -Value "---`nname: $s`ndescription: test`n---"
+    foreach ($f in $Extra) {
+      New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $d "skills/$s/$f") -Parent) | Out-Null
+      Set-Content -LiteralPath (Join-Path $d "skills/$s/$f") -Value 'test'
+    }
   }
   git -C $d init -q -b main; git -C $d add -A; git -C $d commit -q -m start
   if ($LASTEXITCODE -ne 0) { throw "fake repo $Name failed" }
 }
 
-function New-Case {
+function New-Case([bool]$WithRawToReel = $true) {
   $t = Join-Path ([IO.Path]::GetTempPath()) ('install-test-' + [guid]::NewGuid())
-  New-FakeRepo (Join-Path $t 'git') 'remotion-ffmpeg-video-skill' @('remotion-ffmpeg-video')
-  New-FakeRepo (Join-Path $t 'git') 'meta-growth-system-skill' @('meta-growth-system', 'build-meta-ads')
+  $extra = if ($WithRawToReel) { $RawToReel } else { @() }
+  New-FakeRepo (Join-Path $t 'git') 'remotion-ffmpeg-video-skill' @('remotion-ffmpeg-video') $extra
+  New-FakeRepo (Join-Path $t 'git') 'meta-growth-system-skill' $Meta
   $env:CODEX_HOME = Join-Path $t 'codex'
   $env:WA_GATEWAY_HOME = Join-Path $t 'wa'
   $env:GT_KIT_GIT_BASE = 'file:///' + ((Join-Path $t 'git') -replace '\\', '/')
@@ -41,7 +49,12 @@ function Check($Name, $Ok, $R) {
 $t = New-Case; $skills = Join-Path $t 'codex/skills'
 $r = Invoke-Install
 $names = (Get-ChildItem -Directory $skills).Name
-Check 'fresh install: exit 0 and 12 skills' (($r.Code -eq 0) -and ($names.Count -eq 12)) $r
+$want = @('noguess', 'business-blueprint', 'simple-english', 'build-first-crm-sheets', 'quote-from-note',
+  'daily-crm-report', 'listing-and-whatsapp-link', 'one-page-website', 'remotion-ffmpeg-video', 'whatsapp-gateway',
+  'growtricity-start', 'keep-improving') + $Meta
+Check 'fresh install: exit 0 and every skill' (($r.Code -eq 0) -and (-not (Compare-Object @($names | Sort-Object) @($want | Sort-Object)))) $r
+Check 'the video skill keeps its Raw to Reel reference and template' (@($RawToReel | Where-Object { -not (Test-Path (Join-Path $skills "remotion-ffmpeg-video/$_")) }).Count -eq 0) $null
+Check 'keep-improving keeps its script' (Test-Path (Join-Path $skills 'keep-improving/scripts/keep-improving.mjs')) $null
 $toml = Join-Path $t 'codex/config.toml'
 Check 'WhatsApp gateway MCP server registered for Codex, launcher in place' ((Test-Path $toml) -and ((Get-Content -Raw $toml) -match '\[mcp_servers\.whatsapp-gateway\]') -and (Test-Path (Join-Path $t 'wa/launcher/bin/wa-gateway.js'))) $r
 Check 'WhatsApp gateway: nothing installed or started yet (lazy)' (-not (Test-Path (Join-Path $t 'wa/app')) -and -not (Test-Path (Join-Path $t 'wa/service.json'))) $null
@@ -79,5 +92,10 @@ Set-Content (Join-Path $outside 'precious.txt') 'keep me'
 New-Item -ItemType Junction -Path (Join-Path $skills 'noguess/link') -Target $outside | Out-Null
 $r = Invoke-Install
 Check 'junction inside a kit folder: replaced, its target untouched' (($r.Code -eq 0) -and -not (Test-Path (Join-Path $skills 'noguess/link')) -and ((Get-Content (Join-Path $outside 'precious.txt')) -eq 'keep me')) $r
+
+# A video skill download without Raw to Reel stops the install before anything is copied.
+$t = New-Case $false; $skills = Join-Path $t 'codex/skills'
+$r = Invoke-Install
+Check 'video skill without Raw to Reel: exit 1, nothing installed' (($r.Code -eq 1) -and ($r.Out -match 'Raw to Reel') -and -not ((Test-Path $skills) -and (Get-ChildItem $skills))) $r
 
 if ($script:Failed -gt 0) { exit 1 } else { exit 0 }
