@@ -1,5 +1,6 @@
 # The Codex installers: install.sh on Linux and macOS, install.ps1 on Windows (PowerShell 5.1
-# and 7). No network beyond checkout: the tests use made-up local repos and a throwaway CODEX_HOME.
+# and 7), and the keep-improving script. No network beyond checkout: the tests use made-up local repos
+# and throwaway folders.
 name: install-tests
 on:
   pull_request:
@@ -27,3 +28,17 @@ jobs:
       - name: install.ps1 tests, PowerShell 7
         shell: pwsh
         run: pwsh -NoProfile -File scripts/test_install.ps1
+  keep-improving:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: keep-improving tests (throwaway folders only)
+        run: node --test plugins/growtricity-basic/tests/keep-improving.test.mjs

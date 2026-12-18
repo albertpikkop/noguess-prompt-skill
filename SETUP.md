@@ -1,5 +1,25 @@
 # Day one: setting up a student's machine
 
+**Growtricity Basic course: one line installs the whole kit into Codex**, including
+`growtricity-start` (type `start`) and `keep-improving`.
+
+Mac (Terminal):
+
+```bash
+d=$(mktemp -d) && { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d/kit" && sh "$d/kit/install.sh"; rm -rf "$d"; }
+```
+
+Windows (PowerShell; install Git for Windows from git-scm.com first):
+
+```powershell
+$d = Join-Path $env:TEMP ("gt-kit-" + [guid]::NewGuid()); if (New-Item -ItemType Directory -Path $d -ErrorAction SilentlyContinue) { git clone -q --depth 1 https://github.com/albertpikkop/noguess-prompt-skill "$d\kit"; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File "$d\kit\install.ps1" }; Remove-Item -Recurse -Force $d }
+```
+
+Claude Code, Mac or Windows: `claude plugin install growtricity-basic --marketplace albertpikkop/noguess-prompt-skill`.
+Then restart the agent and type `start`. More in [README.md](README.md), "Growtricity Basic
+course: one install". Node.js 20 or newer (step 1 below) is needed for the WhatsApp gateway
+and for `keep-improving`; FFmpeg and Python (below) for the video skill.
+
 Eight skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
 three versions), `churn-autopsy` (why customers leave, counted before it is fixed),
 `live-shopping` (a live selling show on Instagram or Facebook, from comment to UPI),

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Keep Improving"
+  short_description: "Lessons from your corrections, so the assistant improves"
+  default_prompt: "Use $keep-improving to remember this lesson."
+policy:
+  allow_implicit_invocation: true

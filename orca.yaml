@@ -1,0 +1,3 @@
+# Orca: runs once when it creates a new worktree of this repo.
+scripts:
+  setup: sh scripts/orca-setup.sh
