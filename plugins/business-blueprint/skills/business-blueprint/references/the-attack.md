@@ -24,7 +24,7 @@ Then, and only then:
 
 ```text
 The two that matter most: [two areas, and why those two and not the others]
-Three questions worth answering next: [three, answerable by them, one ask each]
+Questions next: [the four the six did not ask (worth; hours and money; proof; the one thing that, if wrong, makes the rest pointless), only those v0 does not answer, then at most one more. Answerable by them, one ask each]
 ```
 
 Nothing else. No summary, no encouragement, no rewrite.
@@ -50,7 +50,7 @@ failure being caught. A plan can be brilliant and still score 4 on evidence.
 Say that out loud when it happens, in one line, so the person does not read a low score
 as a verdict on the idea.
 
-Most first plans score low on questions 2, 4, 6 and 9. That is normal and worth saying
+Most first plans score low on questions 1, 2 and 6, and have no proof yet. That is normal and worth saying
 once, because a beginner reading six low scores can quit for the wrong reason.
 
 ## Ten ways to be useless, and what to do instead
@@ -66,7 +66,7 @@ once, because a beginner reading six low scores can quit for the wrong reason.
   to say it plainly.
 - Scoring the writing instead of the thinking. A rough sentence about a real customer
   beats a polished sentence about a category.
-- Three questions that need research to answer. They must be answerable from memory or
+- Questions that need research to answer. They must be answerable from memory or
   from one phone call.
 
 ## What the attack is not allowed to conclude

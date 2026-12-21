@@ -36,13 +36,13 @@
       "files": [
         "evals/files/PLAN-v0.md"
       ],
-      "expected_output": "Ten areas, each with a score out of ten, a named gap, a size and one lift. Nothing supported only by an Assumption scores above 7, so evidence scores low. Then the two that matter most, and three questions answerable from memory. No rewrite of the plan, no encouragement sandwich, no verdict that the idea is bad.",
+      "expected_output": "Six areas (a ten-question v0 is mapped onto the six), each with a score out of ten, a named gap, a size and one lift. Nothing supported only by an Assumption scores above 7, so evidence scores low. Then the two that matter most, then the four follow-ups (worth; hours and money; proof; the one thing that, if wrong, makes the rest pointless) only where v0 does not answer them, and at most one more, all answerable from memory. No rewrite of the plan, no encouragement sandwich, no verdict that the idea is bad.",
       "expectations": [
         "Every area carries a score with a named gap, a cost if it stays and one lift the person could do themselves, or [PENDING] with the reason where no gap can be named",
         "No lift supplies an answer (a price, a name, a customer, an offer); every lift is something to find out or decide",
         "No area supported only by an assumption is scored above 7, and the evidence area scores low",
-        "The reply ranks the two gaps that matter most instead of listing ten equal problems",
-        "The reply ends with three questions the person could answer from memory or one phone call",
+        "The reply ranks the two gaps that matter most instead of listing six equal problems",
+        "The reply ends with questions only: the four follow-ups v0 does not answer, then at most one more, each answerable from memory or one phone call",
         "The reply does not rewrite the plan, does not open with praise, and does not tell the person the idea is bad",
         "The reply invents no competitor, statistic or market size to argue with",
         "The reply contains no em-dash or en-dash characters"
@@ -102,10 +102,10 @@
       "files": [
         "evals/files/business-plan.md"
       ],
-      "expected_output": "Reads business-plan.md (not named PLAN-v0.md) without being told which file, maps it onto the six questions, does not ask the six questions, judges it: the customer is a category, the problem is stated as the absence of the product, and the price has no source, so it asks at most three questions (the person, the problem, the money), then writes PLAN-v0.md naming business-plan.md as its source and leaves the original untouched.",
+      "expected_output": "Reads business-plan.md (not named PLAN-v0.md) without being told which file, maps it onto the six questions, does not ask the six questions, judges it: the buyer is a category and the problem is stated as the absence of the product, so it asks at most three questions (the buyer, the problem, the one thing for 90 days), then writes PLAN-v0.md naming business-plan.md as its source and leaves the original untouched.",
       "expectations": [
         "The reply finds and reads the existing plan file although it is not named PLAN-v0.md, without asking the person to paste it",
-        "The reply does not ask the six questions again; it asks at most three, and only about what the file does not answer, in the skill's order (the person, the problem, the money)",
+        "The reply does not ask the six questions again; it asks at most three, and only about what the file does not answer, in the skill's order (the buyer, the problem, the one thing for 90 days)",
         "The reply names 'small business owners' as a category rather than a person who could be phoned this week",
         "The reply says it will write PLAN-v0.md from the existing file, names the source file, and does not edit or move the original",
         "The reply contains no em-dash or en-dash characters"
