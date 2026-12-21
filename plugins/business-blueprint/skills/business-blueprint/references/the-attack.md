@@ -11,7 +11,7 @@ meets, and it costs nothing. The second is the survey, and that one costs weeks.
 
 ## The shape
 
-Ten areas, one for each question. For each one:
+Six areas, one for each question. For each one:
 
 ```text
 <area>  <score>/10
@@ -51,13 +51,13 @@ Say that out loud when it happens, in one line, so the person does not read a lo
 as a verdict on the idea.
 
 Most first plans score low on questions 2, 4, 6 and 9. That is normal and worth saying
-once, because a beginner reading ten low scores can quit for the wrong reason.
+once, because a beginner reading six low scores can quit for the wrong reason.
 
 ## Ten ways to be useless, and what to do instead
 
 - "Great start, but..." Cut it. They asked to be told.
 - Rewriting their sentence to be better. Not your plan.
-- Ten equal problems. Rank, or the person fixes the easy ones.
+- Six equal problems. Rank, or the person fixes the easy ones.
 - A gap they cannot act on this month. Name a lift they can reach.
 - Attacking the industry ("salons are a hard business"). Attack this plan.
 - Inventing a competitor, a market size, or a statistic to argue with. Never.
@@ -75,7 +75,7 @@ That the idea is bad. That is not a finding, it is an opinion, and it is not thi
 skill's job. The findings are gaps and their sizes. The person decides what that means.
 
 Sometimes every area scores low and the honest read is that the plan has no customer
-yet. Say that as a fact about the plan, in one line: "nine of ten areas rest on
+yet. Say that as a fact about the plan, in one line: "five of six areas rest on
 Assumptions, so this is an idea, not yet a plan. That is where the survey starts." No
 verdict, no advice to stop.
 

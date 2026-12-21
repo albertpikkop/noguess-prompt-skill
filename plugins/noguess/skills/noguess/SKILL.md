@@ -58,7 +58,7 @@ or come back in March having forgotten all of it. None of that is a mistake to c
 | In the folder | What it means | What you do |
 |---|---|---|
 | nothing yet | an idea, nothing written down | start the thing they asked for |
-| `PLAN-v0.md` | their own answers, sorted, not yet attacked | continue from it; never ask the ten questions again |
+| `PLAN-v0.md` | their own answers, sorted, not yet attacked | continue from it; never ask the six questions again |
 | `PLAN-v1.md` | attacked and answered, no outside data yet | continue from it |
 | `PLAN-v2-BLUEPRINT.md` | changed by answers from real strangers | build from it, and say so |
 | `PLAN-v3-BLUEPRINT.md`, v4... | the Blueprint changed later, on new evidence | the highest number is current; read that one |
