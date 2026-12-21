@@ -1,5 +1,16 @@
 # Changelog
 
+## business-blueprint, 21 December 2026
+
+Six questions instead of ten, the same six a person answers in class 1 and on the plan sheet:
+what you sell and who buys it most; how customers find you; what goes wrong most often; the
+one task that takes the most time; what you have tried; the one thing to get better in 90 days.
+Each carries a made-up jewellery showroom example. The four old questions (what it is worth,
+the hours and money you can give, your proof, the one thing that if wrong makes the rest
+pointless) are no longer asked up front: the attack asks them as follow-ups, only where v0 does
+not answer them. A v0 written with the ten questions still counts. The ten-question sheet stays
+at growtricity-plan.pages.dev/ten-questions.
+
 ## growtricity-basic v0.3.0, 18 December 2026
 
 Day one in one install, mapped to the four classes. Two new skills in the kit:

@@ -46,7 +46,7 @@ Type <the first thing to type>
 Goal: a plan you have tested, and a laptop with the whole kit working.
 Skills: business-blueprint, noguess, simple-english, keep-improving, growtricity-start.
 Steps:
-1. Type `help me plan my business`. Answer the ten questions (business-blueprint). You get
+1. Type `help me plan my business`. Answer the six questions (business-blueprint). You get
    `PLAN-v0.md`.
 2. Type `attack my plan`. Fix the gaps it finds. You get `PLAN-v1.md`.
 3. Pick your first task from the plan. Type `TCE this:` and the task (noguess). You get a
@@ -122,7 +122,7 @@ Every skill in the kit, and the class where you first use it.
 | Skill | Class | What it does |
 |---|---|---|
 | growtricity-start | 1 | This page: the class map and the next step |
-| business-blueprint | 1 | Ten questions, then PLAN-v0 and PLAN-v1 |
+| business-blueprint | 1 | Six questions, then PLAN-v0 and PLAN-v1 |
 | noguess | 1 | Turns a raw ask into a clear prompt; stops guessing |
 | simple-english | 1 | Short, plain replies |
 | keep-improving | 1 | Lessons from your corrections, so the assistant improves |

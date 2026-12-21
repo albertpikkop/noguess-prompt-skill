@@ -11,7 +11,7 @@ meets, and it costs nothing. The second is the survey, and that one costs weeks.
 
 ## The shape
 
-Ten areas, one for each question. For each one:
+Six areas, one for each question. For each one:
 
 ```text
 <area>  <score>/10
@@ -24,7 +24,7 @@ Then, and only then:
 
 ```text
 The two that matter most: [two areas, and why those two and not the others]
-Three questions worth answering next: [three, answerable by them, one ask each]
+Questions next: [the four the six did not ask (worth; hours and money; proof; the one thing that, if wrong, makes the rest pointless), only those v0 does not answer, then at most one more. Answerable by them, one ask each]
 ```
 
 Nothing else. No summary, no encouragement, no rewrite.
@@ -50,14 +50,14 @@ failure being caught. A plan can be brilliant and still score 4 on evidence.
 Say that out loud when it happens, in one line, so the person does not read a low score
 as a verdict on the idea.
 
-Most first plans score low on questions 2, 4, 6 and 9. That is normal and worth saying
-once, because a beginner reading ten low scores can quit for the wrong reason.
+Most first plans score low on questions 1, 2 and 6, and have no proof yet. That is normal and worth saying
+once, because a beginner reading six low scores can quit for the wrong reason.
 
 ## Ten ways to be useless, and what to do instead
 
 - "Great start, but..." Cut it. They asked to be told.
 - Rewriting their sentence to be better. Not your plan.
-- Ten equal problems. Rank, or the person fixes the easy ones.
+- Six equal problems. Rank, or the person fixes the easy ones.
 - A gap they cannot act on this month. Name a lift they can reach.
 - Attacking the industry ("salons are a hard business"). Attack this plan.
 - Inventing a competitor, a market size, or a statistic to argue with. Never.
@@ -66,7 +66,7 @@ once, because a beginner reading ten low scores can quit for the wrong reason.
   to say it plainly.
 - Scoring the writing instead of the thinking. A rough sentence about a real customer
   beats a polished sentence about a category.
-- Three questions that need research to answer. They must be answerable from memory or
+- Questions that need research to answer. They must be answerable from memory or
   from one phone call.
 
 ## What the attack is not allowed to conclude
@@ -75,7 +75,7 @@ That the idea is bad. That is not a finding, it is an opinion, and it is not thi
 skill's job. The findings are gaps and their sizes. The person decides what that means.
 
 Sometimes every area scores low and the honest read is that the plan has no customer
-yet. Say that as a fact about the plan, in one line: "nine of ten areas rest on
+yet. Say that as a fact about the plan, in one line: "five of six areas rest on
 Assumptions, so this is an idea, not yet a plan. That is where the survey starts." No
 verdict, no advice to stop.
 

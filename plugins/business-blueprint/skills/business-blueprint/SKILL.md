@@ -2,7 +2,7 @@
 name: business-blueprint
 description: >-
   Turn a business idea into a plan that survived being attacked, in three kept
-  versions: ten plain questions answered in the person's own words become v0, a
+  versions: six plain questions answered in the person's own words become v0, a
   ruthless gap attack that scores each area and names what is missing becomes v1,
   and real answers from real strangers become v2, the Blueprint. Use when someone
   says "help me plan my business", "mera business plan banao", "business idea hai",
@@ -71,7 +71,7 @@ or come back in March having forgotten all of it. None of that is a mistake to c
 | In the folder | What it means | What you do |
 |---|---|---|
 | nothing yet | an idea, nothing written down | start the thing they asked for |
-| `PLAN-v0.md` | their own answers, sorted, not yet attacked | continue from it; never ask the ten questions again |
+| `PLAN-v0.md` | their own answers, sorted, not yet attacked | continue from it; never ask the six questions again |
 | `PLAN-v1.md` | attacked and answered, no outside data yet | continue from it |
 | `PLAN-v2-BLUEPRINT.md` | changed by answers from real strangers | build from it, and say so |
 | `PLAN-v3-BLUEPRINT.md`, v4... | the Blueprint changed later, on new evidence | the highest number is current; read that one |
@@ -112,75 +112,71 @@ will be called `PLAN-v0.md`, and all of it counts. Before asking anything:
    in any format the agent can open. A plan pasted into the message counts as a file.
 2. If two sources disagree, ask which one is current. That is the only question allowed
    before reading.
-3. Map what you found onto the ten questions. For each: answered with a fact, answered
+3. Map what you found onto the six questions. For each: answered with a fact, answered
    with a guess, or missing. Keep their words. If the plan describes a job rather than a
-   business, read questions 6 and 7 through the job lens in Stage 1.
+   business, read the questions through the job lens in Stage 1.
 
 Then judge it, do not route it. **The question is whether it is good enough to move,
 not which file is missing.**
 
-- **Good enough** means three things at once. At least eight of the ten are answered.
-  Question 2 names a person who could be phoned this week, not a category. Question 4
-  describes something observable, not the absence of the product. Then say so in one
-  line and ask nothing. Offer the next real step in one line, never start it unasked.
-  If the plan has never been attacked, offer the attack. If it has, write v1 from what
-  you found, then offer the survey. If answers from strangers exist, offer the Blueprint.
+- **Good enough** means three things at once. At least five of the six are answered.
+  Question 1 names a buyer so specific that one could be phoned this week, not a
+  category. Question 3 describes something observable, not the absence of a product.
+  Then say so in one line and ask nothing. Offer the next real step in one line, never
+  start it unasked. If the plan has never been attacked, offer the attack. If it has,
+  write v1 from what you found, then offer the survey. If answers from strangers exist,
+  offer the Blueprint.
 - **Not yet** means ask at most three questions, the ones that decide the most. The
-  order of value: the person (2), the problem (4), the money (6), the evidence (9), the
-  unknown (10). Never a question the material already answers. Then move.
+  order of value: the buyer (1), what goes wrong (3), the one thing for 90 days (6), what
+  was tried (5). Never a question the material already answers. Then move.
 
 Whatever you found, if no `PLAN-v0.md` exists yet, write one from it, sorted into the
-ten questions, with one line at the top naming the source it came from. Their original
+six questions, with one line at the top naming the source it came from. Their original
 file is never edited or moved. If the plan has already been attacked somewhere (scores,
-gaps, a "what changed"), write it as `PLAN-v1.md` instead and say why.
+gaps, a "what changed"), write it as `PLAN-v1.md` instead and say why. A v0 made with the
+older ten questions still counts: map it onto the six, keep its extra answers under "From
+the attack", never ask again what it answers.
 
-Never run the ten questions on a person who has already answered them somewhere.
+Never run the six questions on a person who has already answered them somewhere.
 
-## Stage 1: the ten questions
+## Stage 1: the six questions
 
-Only if Stage 0 found nothing. Show all ten first, as a list, in one message. Two kinds
-of person answer them: **a business owner** (someone starting out counts as one) and **a
-salaried person** planning a side project or a change inside their own work. For the
-second, the words "price", "capacity" and "customer" stop them cold, so each question
-carries one example line for each profile. If the message does not already say which they
-are, ask it in the same message as the ten, never as a turn of its own, and keep both
-example lines until they answer. Let the person answer in their own words, in any order,
-in one message or many. This order matters: a
-beginner handed a blank prompt box writes a wish, not a plan. The questions are the
-scaffold that makes the answer real.
+Only if Stage 0 found nothing. Show all six first, as a list, in one message, each with
+its example answer. They are the same six a person answers in class 1 and on the plan
+sheet (growtricity-plan.pages.dev). Let the person answer in their own words, in any
+order, in one message or many. This order matters: a beginner handed a blank prompt box
+writes a wish, not a plan. The questions are the scaffold that makes the answer real.
 
 ```text
-1.  What am I trying to change?
-    Business: one thing that goes differently in the shop next month.  Job: one task at work that takes less time, or one side client served.
-2.  Who is the first real person this is for? A name, not a category.
-    Business: one customer you could phone this week.  Job: your manager, one colleague, or one person who would pay you on the side.
-3.  Where do I meet them today, or where would I find them?
-    Business: the shop, WhatsApp, a referral, a search.  Job: your office, the team chat, one person who introduces you.
-4.  What goes wrong for them on a normal day, that I have seen?
-    Business: something you watched happen, with a count if you have one.  Job: the thing your manager or colleague redoes, waits for, or complains about.
-5.  What will they get from me, in one sentence they would say themselves?
-    Business: the thing you deliver next month.  Job: the thing you hand your boss, or the result a side client gets.
-6.  What is it worth, and to whom?
-    Business: the price you charge, and where the number came from.  Job: hours saved a week, or the raise, role or side income it leads to. "Not sure yet" is a real answer.
-7.  How much can I take on?
-    Business: customers a week with today's people.  Job: hours a week outside work, and what company data or tools you may not use.
-8.  What can I put in, and for how long?
-    Hours a week, rupees a month (an AI subscription counts), and how many months before you expect something back.
-9.  What have I already seen or heard that supports this?
-    One conversation, one sale, one message, one count. Who said it and when. Experience is not evidence.
-10. What is my biggest unknown or decision, the one that, if wrong, makes the rest pointless?
-    Business: usually a question about the customer or the money.  Job: usually whether this lives inside the job or outside it, or whether anyone would pay.
+1. What do you sell, and who buys it most?
+   Example: "Bridal jewellery. Families with a wedding in the next six months."
+2. How do customers find you today?
+   Example: "Word of mouth. Instagram gets likes, not enquiries."
+3. What goes wrong most often?
+   Example: "People shortlist pieces and leave. Nobody calls them back."
+4. Which one task takes the most time every week?
+   Example: "Tagging new stock. Two staff do it in Excel, about 10 hours a week."
+5. What have you already tried?
+   Example: "An agency for posts. Posts go up, no enquiries come."
+6. If only one thing gets better in the next 90 days, what should it be?
+   Example: "Every enquiry gets a call within one day."
 ```
 
-The example lines are shapes, never answers: the agent never fills one in for the person.
-Say one line before the ten. Answer from memory. Guessing is allowed as long as you say it
-is a guess. "I do not know" is a real answer, and it keeps the question open.
+The examples are one made-up jewellery showroom: shapes, never answers. The agent never
+fills one in for the person. A salaried person planning a side project or a change in
+their own job answers the same six: what they sell is what they hand over, the buyer may
+be their manager or one side client.
 
-Never ask them one at a time as an interrogation. Never add an eleventh question at this
-stage. If they answer six and stop, that is six answers and four [PENDING].
+Say one line before the six. Answer from memory. Guessing is allowed as long as you say
+it is a guess. "I do not know" is a real answer, and it keeps the question open.
 
-Read `references/the-ten-questions.md` for what a strong answer to each looks like, and
-for the one follow-up worth asking when an answer is a category instead of a person.
+Never ask them one at a time as an interrogation. Never add a seventh question at this
+stage: worth, hours and money, proof and the biggest unknown come in the attack. If they
+answer four and stop, that is four answers and two [PENDING].
+
+Read `references/the-six-questions.md` for what a strong answer to each looks like, the
+one follow-up worth asking when an answer is a category instead of a buyer, and the four
+questions the attack asks.
 
 ## Stage 2: write v0
 
@@ -201,7 +197,7 @@ deliberately harsh and a person should choose it.
 Read `references/the-attack.md`. The rule in one line: **score the plan, never the
 person, and every score carries the one thing that would raise it.**
 
-Ten areas, one per question. For each:
+Six areas, one per question. For each:
 
 ```text
 <area>  <score>/10
@@ -217,14 +213,17 @@ Rules that keep it honest:
   value. If you cannot name the gap, the score is not real, so say [PENDING] instead.
 - Never score above 7 on anything supported only by an Assumption. Confidence without
   evidence is the thing being caught here.
-- Say which two gaps matter most and why, and stop. Ten equal problems is no ranking.
+- Say which two gaps matter most and why, and stop. Six equal problems is no ranking.
 - Attack the plan, not the person and not their industry.
 - A lift is something to find out or decide, never the answer itself. "Ask three owners
   what they pay today", never "charge Rs 500". A lift that supplies a price, a name, a
   customer or a product is the agent inventing with extra steps.
 
-End with the three questions whose answers would move the most, and nothing else. No
-rewrite. The attack finds, it does not fix.
+End with questions, and nothing else. First the four the six did not ask, each only if
+v0 does not already answer it: what that one thing is worth and to whom; the hours a week
+and rupees a month they can give, and for how long; what proof they have (who said it,
+when); and the one thing that, if wrong, makes the rest pointless. Then at most one more,
+the one whose answer would move the most. No rewrite. The attack finds, it does not fix.
 
 ## Stage 4: write v1
 
@@ -337,7 +336,7 @@ reads the plan files instead of the facts file will build a history.
 The Blueprint is not the end. Three weeks into building, a customer says something, a
 price fails, the person notices the plan was wrong about who buys. They say "I learned
 that", "this is not working", "I want to change the plan", "a customer told me". Do not
-restart, do not attack, do not ask the ten questions.
+restart, do not attack, do not ask the six questions.
 
 1. Read the current Blueprint (the highest-numbered `PLAN-v*-BLUEPRINT.md`).
 2. Name what the new fact contradicts, line by line, and what it leaves untouched. Most

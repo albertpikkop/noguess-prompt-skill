@@ -22,7 +22,7 @@ to kill an obviously wrong assumption. The word that carries the weight is not "
 is "not friends". Friends answer to be kind, and kind answers are what let a wrong plan
 survive for a year.
 
-Relevant means the person could actually be the customer from question 2. Ten answers
+Relevant means the person could actually be the buyer from question 1. Ten answers
 from ten people who would never buy is zero answers.
 
 ## Writing the seven
@@ -39,11 +39,11 @@ A question that cannot name what it settles gets cut. That is how seven stays se
 
 Cover, in this order of value:
 
-1. The problem in question 4: did it actually happen to them, recently
+1. The problem in question 3: did it actually happen to them, recently
 2. What they did about it: the current workaround, which is the real competitor
 3. Money: what they paid, or pay now, for the workaround
-4. The customer in question 2: one question that confirms this person is that person
-5. The biggest [PENDING] from question 10
+4. The buyer in question 1: one question that confirms this person is that person
+5. The biggest [PENDING]: the one thing that, if wrong, makes the rest pointless (asked in the attack)
 6. One more from the two gaps the attack ranked highest (v1 records them in words under
    its scores)
 7. The paragraph: open, in their words
@@ -75,7 +75,7 @@ Does not: create the Form, send it to anyone, collect anything, or invent a resp
 
 The two steps, in plain words: make a new Google Form and paste the seven questions in;
 in the Responses tab, link it to a new Google Sheet. Then share the link where the real
-people are, which is a place they named in question 3. If a form is a wall for this
+people are, which is a place they named in question 2. If a form is a wall for this
 person, ask the seven questions by phone or at the counter instead. Typed into a sheet
 the same day, they are just as good.
 

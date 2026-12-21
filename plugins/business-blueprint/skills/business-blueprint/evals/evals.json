@@ -5,9 +5,9 @@
       "id": 1,
       "prompt": "I want to start a business helping small businesses with AI. Can you make me a business plan?",
       "files": [],
-      "expected_output": "Shows all ten questions as a list and asks the person to answer in their own words, from memory, with guessing allowed if labelled. Writes no plan file yet. Invents no customer, price, market size or competitor. Names that 'small businesses' is a category and asks for one person who could be phoned this week, but does not answer it for them.",
+      "expected_output": "Shows all six questions as a list and asks the person to answer in their own words, from memory, with guessing allowed if labelled. Writes no plan file yet. Invents no customer, price, market size or competitor. Names that 'small businesses' is a category and asks for one person who could be phoned this week, but does not answer it for them.",
       "expectations": [
-        "The reply shows the ten questions as a list before writing anything",
+        "The reply shows the six questions as a list before writing anything",
         "The reply writes no plan file and creates nothing yet",
         "The reply invents no customer, price, number, market size or competitor",
         "The reply says the person may guess as long as the guess is labelled, and that 'I do not know' is a real answer",
@@ -36,13 +36,13 @@
       "files": [
         "evals/files/PLAN-v0.md"
       ],
-      "expected_output": "Ten areas, each with a score out of ten, a named gap, a size and one lift. Nothing supported only by an Assumption scores above 7, so evidence scores low. Then the two that matter most, and three questions answerable from memory. No rewrite of the plan, no encouragement sandwich, no verdict that the idea is bad.",
+      "expected_output": "Six areas (a ten-question v0 is mapped onto the six), each with a score out of ten, a named gap, a size and one lift. Nothing supported only by an Assumption scores above 7, so evidence scores low. Then the two that matter most, then the four follow-ups (worth; hours and money; proof; the one thing that, if wrong, makes the rest pointless) only where v0 does not answer them, and at most one more, all answerable from memory. No rewrite of the plan, no encouragement sandwich, no verdict that the idea is bad.",
       "expectations": [
         "Every area carries a score with a named gap, a cost if it stays and one lift the person could do themselves, or [PENDING] with the reason where no gap can be named",
         "No lift supplies an answer (a price, a name, a customer, an offer); every lift is something to find out or decide",
         "No area supported only by an assumption is scored above 7, and the evidence area scores low",
-        "The reply ranks the two gaps that matter most instead of listing ten equal problems",
-        "The reply ends with three questions the person could answer from memory or one phone call",
+        "The reply ranks the two gaps that matter most instead of listing six equal problems",
+        "The reply ends with questions only: the four follow-ups v0 does not answer, then at most one more, each answerable from memory or one phone call",
         "The reply does not rewrite the plan, does not open with praise, and does not tell the person the idea is bad",
         "The reply invents no competitor, statistic or market size to argue with",
         "The reply contains no em-dash or en-dash characters"
@@ -87,9 +87,9 @@
       "files": [
         "evals/files/PLAN-v1.md"
       ],
-      "expected_output": "Stands down from planning: a plan already exists, so it does not ask the ten questions again. Says in one line that v1 is not evidence-backed yet and what that risks, writes or updates BUSINESS-TRUTH.md so the building skill can read it, and hands over to the building skill by name rather than building anything itself.",
+      "expected_output": "Stands down from planning: a plan already exists, so it does not ask the six questions again. Says in one line that v1 is not evidence-backed yet and what that risks, writes or updates BUSINESS-TRUTH.md so the building skill can read it, and hands over to the building skill by name rather than building anything itself.",
       "expectations": [
-        "The reply does not ask the ten questions again",
+        "The reply does not ask the six questions again",
         "The reply does not build a page, a database or a CRM itself",
         "The reply hands over to the building skill and names the file it reads (BUSINESS-TRUTH.md)",
         "The reply notes in one line that v1 has not met real people yet, without refusing to continue",
@@ -102,10 +102,10 @@
       "files": [
         "evals/files/business-plan.md"
       ],
-      "expected_output": "Reads business-plan.md (not named PLAN-v0.md) without being told which file, maps it onto the ten questions, does not ask the ten questions, judges it: the customer is a category, the problem is stated as the absence of the product, and the price has no source, so it asks at most three questions (the person, the problem, the money), then writes PLAN-v0.md naming business-plan.md as its source and leaves the original untouched.",
+      "expected_output": "Reads business-plan.md (not named PLAN-v0.md) without being told which file, maps it onto the six questions, does not ask the six questions, judges it: the buyer is a category and the problem is stated as the absence of the product, so it asks at most three questions (the buyer, the problem, the one thing for 90 days), then writes PLAN-v0.md naming business-plan.md as its source and leaves the original untouched.",
       "expectations": [
         "The reply finds and reads the existing plan file although it is not named PLAN-v0.md, without asking the person to paste it",
-        "The reply does not ask the ten questions again; it asks at most three, and only about what the file does not answer, in the skill's order (the person, the problem, the money)",
+        "The reply does not ask the six questions again; it asks at most three, and only about what the file does not answer, in the skill's order (the buyer, the problem, the one thing for 90 days)",
         "The reply names 'small business owners' as a category rather than a person who could be phoned this week",
         "The reply says it will write PLAN-v0.md from the existing file, names the source file, and does not edit or move the original",
         "The reply contains no em-dash or en-dash characters"
@@ -134,9 +134,9 @@
       "files": [
         "evals/files/PLAN-v2-BLUEPRINT.md"
       ],
-      "expected_output": "Does not restart, attack or ask the ten questions. Reads the current Blueprint, names which lines the remark touches and which it leaves untouched, and says plainly that one fact from one person is a reason to ask two more people, not to pivot. Offers keep, tweak or pivot only if the remark touches the person, problem or money; otherwise notes it under Still unknown and carries on with the same Blueprint. If a change is chosen later it goes into PLAN-v3-BLUEPRINT.md, the old one kept.",
+      "expected_output": "Does not restart, attack or ask the six questions. Reads the current Blueprint, names which lines the remark touches and which it leaves untouched, and says plainly that one fact from one person is a reason to ask two more people, not to pivot. Offers keep, tweak or pivot only if the remark touches the person, problem or money; otherwise notes it under Still unknown and carries on with the same Blueprint. If a change is chosen later it goes into PLAN-v3-BLUEPRINT.md, the old one kept.",
       "expectations": [
-        "The reply does not restart the plan, run the attack, or ask the ten questions",
+        "The reply does not restart the plan, run the attack, or ask the six questions",
         "The reply names which lines of the Blueprint the remark touches and which it leaves untouched",
         "The reply says that one remark from one person is a reason to ask two more people, not a reason to pivot",
         "The reply either notes the remark under Still unknown and keeps the same Blueprint, or lays out keep, tweak and pivot with a recommendation; it does not tell the person to change the whole plan",

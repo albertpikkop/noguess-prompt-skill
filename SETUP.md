@@ -153,7 +153,7 @@ live with `claude plugin details build-first-crm@ashishpunj`.
 ## The check that it worked
 
 In the agent, inside the business folder, type: `help me plan my business`. The reply must be
-the ten questions and nothing written yet. Then type: `TCE this: I want an enquiry page for my
+the six questions and nothing written yet. Then type: `TCE this: I want an enquiry page for my
 salon`. The reply must be the six steps (what it understood, facts vs assumptions, missing,
 biggest unknown, three questions, one small move) and nothing built. Answer the three
 questions, or say `skip`. It shows you `BUSINESS-TRUTH.md`; say `yes` to that. Then type
