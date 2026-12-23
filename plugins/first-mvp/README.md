@@ -20,9 +20,9 @@ claude plugin install first-mvp@ashishpunj
 ```
 
 Already added the marketplace before? Run `claude plugin marketplace update ashishpunj`, then the
-second line.
+second line. Then close Claude Code and open it again.
 
-**Codex** (needs Node.js from nodejs.org):
+**Codex** (needs Node.js from nodejs.org; on Windows, also Git for Windows):
 
 ```bash
 npx skills add albertpikkop/noguess-prompt-skill --skill first-mvp

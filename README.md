@@ -265,7 +265,7 @@ for Teachers course. The sorting rule, the do-not lines, the tell-before-change 
 anti-hallucination method) are by [Ashish Punj](https://ashishpunj.com), who taught the
 method to lawyers in Mexico and teaches it in Chandigarh.
 
-The eighth, `simple-english`, gives short, plain replies. It is by AminBlg, MIT; see `plugins/simple-english/SOURCE.md`.
+The ninth, `simple-english`, gives short, plain replies. It is by AminBlg, MIT; see `plugins/simple-english/SOURCE.md`.
 
 ## Client text guard (contributors)
 

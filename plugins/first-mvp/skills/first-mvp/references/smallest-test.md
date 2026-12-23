@@ -11,6 +11,8 @@ Find the big guess on the left. Use the test beside it.
 | Can I deliver it? | Do it by hand for 1 to 3 people. Write down every step and how long it took. |
 | Will they come back? | Offer it a second time to the people who used it. Count who says yes. |
 | Does the money work? | Write down what one customer pays, what one customer costs, and your own hours. |
+| Am I losing people who asked? | Keep every enquiry in one simple list for 7 to 14 days. Reply to each one and follow up once. Count who buys. |
+| Will a tool save me time? | Pick one step you repeat. Time it by hand, then do it with a ready-made tool or template for one week. Compare the hours. |
 
 The numbers in this table are starting suggestions. The person decides.
 
@@ -50,6 +52,7 @@ Avoid "Would you use my app?" Most people say yes to be kind.
 - Big guess: they will pay for a home-cooked lunch, ordered the day before.
 - Test: no app. One WhatsApp message with tomorrow's menu and price, sent one by one to 20
   people who agreed to get it. Payment by UPI. The person cooks.
+- Check before selling: the food safety and registration rules, on the official FSSAI website.
 - Pass mark, chosen by the person: 6 people pay in 10 days, and 3 order again.
 - Not yet: app, logo, delivery staff, second building.
 - If it passes: next guess, can they cook for 15 people a day and still earn?
