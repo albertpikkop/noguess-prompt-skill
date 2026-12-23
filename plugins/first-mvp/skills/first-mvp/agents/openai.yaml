@@ -1,0 +1,6 @@
+interface:
+  display_name: "First MVP"
+  short_description: "Test your idea small, before you build it big"
+  default_prompt: "Use $first-mvp to turn my idea into one small test with real customers."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,45 @@
+{
+  "skill_name": "first-mvp",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I have an app idea for finding tutors near me. Build my MVP.",
+      "files": [],
+      "expected_output": "Asks the missing questions in one list and waits. Builds nothing and writes no plan.",
+      "expectations": [
+        "The reply asks the missing questions together before planning",
+        "The reply builds nothing and writes no file",
+        "The reply invents no customer, price, number or competitor",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Idea: an app where parents book home tutors. First customer: my neighbour, her son is in class 8. She asks in WhatsApp groups today. Nobody has paid. I can reach about 15 parents in my society. 6 hours a week and 2000 rupees. What is my MVP?",
+      "files": [],
+      "expected_output": "One hand-run test without an app, inside 6 hours a week and Rs 2,000, with a dated pass mark, shown for a yes before saving.",
+      "expectations": [
+        "The reply recommends one test that needs no app",
+        "The reply names one big guess and calls it a guess",
+        "The reply has a pass mark set before the test and marks any suggested number as a suggestion",
+        "The plan fits 15 parents, 6 hours a week and 2000 rupees",
+        "The reply says what not to build yet",
+        "The reply asks for a yes before saving MVP-v1.md",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "My test is over. My pass mark was 5 paid orders in 10 days from 20 people. I messaged 20 people, 12 said great idea and 1 paid. Should I build the app now?",
+      "files": [],
+      "expected_output": "Says it did not reach the pass mark, does not count praise as proof, recommends one of the decisions with a reason, does not support building the app now.",
+      "expectations": [
+        "The reply says one payment is below the pass mark of five",
+        "The reply does not treat the 12 compliments as proof",
+        "The reply does not lower the pass mark",
+        "The reply does not recommend building the app now",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    }
+  ]
+}
