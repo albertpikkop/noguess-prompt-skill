@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "ashishpunj",
-  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). meta-growth-system (Meta ads, WhatsApp Cloud API and daily content, safely). whatsapp-gateway (your own WhatsApp for Claude Code and Codex, read-only until you switch sending on). growtricity-basic installs the Basic course kit in one go. One marketplace, eleven installs.",
+  "description": "Skills by Ashish Punj: the student kit. noguess (the TCE + NHA method), business-blueprint (the plan, in three versions), first-mvp (one small test of the idea with real people), churn-autopsy (why customers leave, counted before it is fixed), live-shopping (a live selling show on Instagram or Facebook), build-first-crm (a first CRM from a business truth), build-first-crm-sheets (a first CRM in your own Google Sheet), remotion-ffmpeg-video (a first video), simple-english (short, plain replies; adapted from AminBlg/SimpleEnglish, MIT). meta-growth-system (Meta ads, WhatsApp Cloud API and daily content, safely). whatsapp-gateway (your own WhatsApp for Claude Code and Codex, read-only until you switch sending on). growtricity-basic installs the Basic course kit in one go. One marketplace, twelve installs.",
   "owner": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"
@@ -26,6 +26,17 @@
         "url": "https://ashishpunj.com"
       },
       "source": "./plugins/business-blueprint",
+      "category": "productivity",
+      "homepage": "https://github.com/albertpikkop/noguess-prompt-skill"
+    },
+    {
+      "name": "first-mvp",
+      "description": "Turn an idea into one small test with real people before building it big: the first customer, the one big guess, the smallest thing to make, a pass mark set in advance, then continue, change or stop. Nothing invented.",
+      "author": {
+        "name": "Ashish Punj",
+        "url": "https://ashishpunj.com"
+      },
+      "source": "./plugins/first-mvp",
       "category": "productivity",
       "homepage": "https://github.com/albertpikkop/noguess-prompt-skill"
     },

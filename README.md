@@ -142,10 +142,11 @@ Run the same line again later to update.
 **Check it worked**: in a new chat, type `start`: the reply is the four classes. Then type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
 reply must show the sums (2 x 650 = 1,300, total 1,400) and invent no GST and no bill number.
 
-## The student kit: eight skills, one marketplace
+## The student kit: nine skills, one marketplace
 
-`noguess` is the method. Two thinking skills sit on it: `business-blueprint` (the plan, in
-three kept versions, in `plugins/business-blueprint`) and `churn-autopsy` (why customers
+`noguess` is the method. Three thinking skills sit on it: `business-blueprint` (the plan, in
+three kept versions, in `plugins/business-blueprint`), [first-mvp](plugins/first-mvp/README.md) (one small
+test of your idea with real people, before you build it big) and `churn-autopsy` (why customers
 leave: a ledger of every customer who left, five suspects scored against it, causes ranked by
 how many customers each one explains, in `plugins/churn-autopsy`). Two build skills use it:
 [build-first-crm](https://github.com/albertpikkop/first-crm-skill) (a first CRM from your
@@ -264,7 +265,7 @@ for Teachers course. The sorting rule, the do-not lines, the tell-before-change 
 anti-hallucination method) are by [Ashish Punj](https://ashishpunj.com), who taught the
 method to lawyers in Mexico and teaches it in Chandigarh.
 
-The eighth, `simple-english`, gives short, plain replies. It is by AminBlg, MIT; see `plugins/simple-english/SOURCE.md`.
+The ninth, `simple-english`, gives short, plain replies. It is by AminBlg, MIT; see `plugins/simple-english/SOURCE.md`.
 
 ## Client text guard (contributors)
 

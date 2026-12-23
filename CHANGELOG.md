@@ -1,5 +1,12 @@
 # Changelog
 
+## first-mvp v0.1.0, 23 December 2026
+
+A new skill for someone with an idea and nothing built: six questions, the one big guess, one
+small test (by hand before software), a pass mark set before the test, and an honest reading of
+the result: continue, change one thing, stop, or not a fair test yet. One page, `MVP-v1.md`,
+saved only after a yes. It is a separate install, not part of the Basic course one-line kit.
+
 ## business-blueprint, 21 December 2026
 
 Six questions instead of ten, the same six a person answers in class 1 and on the plan sheet:

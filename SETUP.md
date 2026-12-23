@@ -20,8 +20,8 @@ Then restart the agent and type `start`. More in [README.md](README.md), "Growtr
 course: one install". Node.js 20 or newer (step 1 below) is needed for the WhatsApp gateway
 and for `keep-improving`; FFmpeg and Python (below) for the video skill.
 
-Eight skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
-three versions), `churn-autopsy` (why customers leave, counted before it is fixed),
+Nine skills, one method. `noguess` (the TCE + NHA method), `business-blueprint` (the plan in
+three versions), `first-mvp` (one small test of the idea, before building), `churn-autopsy` (why customers leave, counted before it is fixed),
 `live-shopping` (a live selling show on Instagram or Facebook, from comment to UPI),
 `build-first-crm` (a first CRM from the business truth), `build-first-crm-sheets` (a first CRM
 in your own Google Sheet; needs only the Google Drive and Sheets connector, signed in), `remotion-ffmpeg-video` (a first
@@ -66,6 +66,10 @@ claude plugin install noguess@ashishpunj
 
 ```bash
 claude plugin install business-blueprint@ashishpunj
+```
+
+```bash
+claude plugin install first-mvp@ashishpunj
 ```
 
 ```bash

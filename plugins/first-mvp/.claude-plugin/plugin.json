@@ -1,0 +1,12 @@
+{
+  "name": "first-mvp",
+  "version": "0.1.0",
+  "description": "Turn a business idea into one small test with real people: name the first customer, find the one thing that must be true, choose the smallest thing to make, set the pass mark before you start, then read the result honestly. Nothing invented.",
+  "author": {
+    "name": "Ashish Punj",
+    "url": "https://ashishpunj.com"
+  },
+  "homepage": "https://github.com/albertpikkop/noguess-prompt-skill",
+  "license": "MIT",
+  "keywords": ["mvp", "startup", "business-idea", "validation", "pilot", "noguess", "agent-skills", "claude-code", "codex"]
+}
