@@ -1,6 +1,6 @@
 # noguess
 
-> **Growtricity Basic course, day one: one line installs the whole kit into Codex.**
+> **Growtricity AI Lab (the Growtricity Basic course kit), day one: one line installs the whole kit into Codex.**
 >
 > Mac (Terminal):
 >
@@ -67,34 +67,46 @@ sounds intelligent and assumes half the project.
 
 ## Growtricity Basic course: one install
 
-For day one of the Growtricity Basic course. One line installs the whole kit: `noguess`,
-`business-blueprint`, `simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video` (with
-the Raw to Reel recipe and template for class 2), the four `meta-growth-system` skills,
-`whatsapp-gateway` (your own WhatsApp for the agent; read-only until you switch sending on, see
-[its README](plugins/whatsapp-gateway/README.md)), and six small skills:
+Growtricity AI Lab: one front door to every engine. For day one of the Growtricity Basic
+course. One line installs the whole kit: `noguess`, `business-blueprint`, `first-mvp`,
+`simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video` (with the Raw to Reel
+recipe and template for class 2), the four `meta-growth-system` skills, `whatsapp-gateway`
+(your own WhatsApp for the agent; read-only until you switch sending on, see
+[its README](plugins/whatsapp-gateway/README.md)), and eight small skills:
 
-- `growtricity-start`: type `start`, or `class 1` to `class 4`. Shows that class's goal, its
-  skills, the steps in order and what you have at the end. Every skill in the kit is mapped
-  to a class there.
+- `growtricity-ai-lab`: the front door. Type `start`, `class 1` to `class 6`, or just say
+  what you want ("connect my WhatsApp", "test my idea", "make a reel", "set up my ads").
+  It names the engine, the first line to type and what you get. On first use it checks which
+  engines work on your laptop and gives one next step for each that does not. It replaced
+  `growtricity-start`; the install line removes the old folder when the kit put it there.
+- `run-meta-ads`: Meta ads from zero in your own Ads Manager, no developer app: Page,
+  Instagram, business portfolio, ad account (INR, India time), payment (you type it),
+  two-factor, agency access, Pixel, WhatsApp, lead form. Then week by week: 30 and 90 days
+  read first, cost per qualified lead from your CRM sheet, rules written before launch, a
+  daily look, a weekly review, `ADS-LOG.md`. It reaches Ads Manager through computer use or
+  the Chrome plugin; you log in and you press Publish. It asks before any spend, budget
+  change, pause or edit to a live ad, and never promises leads or sales.
 - `keep-improving`: say `that was wrong` or `remember this`. It writes a dated lesson to
   `LESSONS.md` in your work folder and the rule to `AGENTS.md` (Codex) or `CLAUDE.md` (Claude).
   When the same lesson comes back twice for one skill, it shows the exact edit to your copy of
   that skill and makes it only after your yes, with a backup and undo. `improve my assistant`
   merges the rules once a week. It never sends or uploads anything.
-- `quote-from-note`: a quote or a bill from a one-line note (class 3).
-- `daily-crm-report`: today's report from your Google Sheet CRM (class 3).
-- `listing-and-whatsapp-link`: check your Google listing, make a WhatsApp chat link and its QR (class 4).
-- `one-page-website`: a simple one-page website with a WhatsApp button (class 4).
+- `quote-from-note`: a quote or a bill from a one-line note (class 4).
+- `daily-crm-report`: today's report from your Google Sheet CRM (class 4).
+- `listing-and-whatsapp-link`: check your Google listing, make a WhatsApp chat link and its QR (class 5).
+- `one-page-website`: a simple one-page website with a WhatsApp button (class 5).
 
-The class map, as the owner sees it after typing `start`:
+The six classes (growtricity.com/syllabus), as the owner sees them after typing `start`:
 
-| Class | Goal | Skills |
+| Class | Title | Skills |
 |---|---|---|
-| 1 | Your plan (PLAN-v0, then PLAN-v1) and your laptop ready | business-blueprint, noguess, simple-english, keep-improving, growtricity-start |
-| 2 | A reel from your own phone video, posted by you | remotion-ffmpeg-video (Raw to Reel), create-meta-content |
-| 3 | WhatsApp enquiries into your own Google Sheet CRM, replies drafted for you | build-first-crm-sheets, whatsapp-gateway, quote-from-note, daily-crm-report |
-| 4 | A one-page website with a WhatsApp button and your first Meta ad | one-page-website, listing-and-whatsapp-link, meta-growth-system, build-meta-ads |
-| After | The official WhatsApp Business Platform | connect-meta-whatsapp |
+| 1 | An AI that knows your business | growtricity-ai-lab, business-blueprint, first-mvp, noguess, simple-english, keep-improving |
+| 2 | Your reel, posted | remotion-ffmpeg-video (Raw to Reel), create-meta-content |
+| 3 | Every WhatsApp enquiry in one sheet | build-first-crm-sheets, whatsapp-gateway |
+| 4 | Unpaid bills and today's follow-ups, ready | quote-from-note, daily-crm-report |
+| 5 | Your website, live | one-page-website, listing-and-whatsapp-link |
+| 6 | Your first ad, sent for review | run-meta-ads |
+| After | Meta by API, with your own developer app | meta-growth-system, build-meta-ads, connect-meta-whatsapp |
 
 You need the agent installed and signed in first. Copy the line for your agent, paste it,
 press Enter. Nothing else to type.
@@ -139,7 +151,7 @@ a folder with the same name, it leaves it alone, says SKIPPED, and asks you to m
 (their packages download the first time you use them). Close Codex, open it again, and type `$` to see the skills.
 Run the same line again later to update.
 
-**Check it worked**: in a new chat, type `start`: the reply is the four classes. Then type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
+**Check it worked**: in a new chat, type `start`: the reply is the readiness check and the six classes. Then type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The
 reply must show the sums (2 x 650 = 1,300, total 1,400) and invent no GST and no bill number.
 
 ## The student kit: nine skills, one marketplace

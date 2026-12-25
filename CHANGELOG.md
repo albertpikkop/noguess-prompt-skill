@@ -1,5 +1,41 @@
 # Changelog
 
+## growtricity-basic v0.4.0: Growtricity AI Lab, 25 December 2026
+
+One front door for the whole kit. `growtricity-ai-lab` ("Growtricity AI Lab") replaces
+`growtricity-start` and keeps its triggers (`start`, `class 1`, `aaj kya karna hai`, `help`),
+plus plain requests such as "connect my WhatsApp" or "set up my ads". A routing table gives the
+engine, the first line to type and what the owner gets; the class map follows the six classes
+on growtricity.com/syllabus (checked 25 December 2026); a first-run readiness check says which
+engines work on this laptop and one next step for each that does not. It hands over and never
+copies an engine's steps.
+
+New `run-meta-ads`, for an owner with no developer app. Part 1 sets up Meta from zero, each step
+checked first and skipped when done: Page, Instagram, business portfolio, ad account (INR,
+Asia/Kolkata, confirmed first), payment (the owner types it), two-factor and verification,
+agency partner access (the owner keeps ownership; the agency and its live campaigns are never
+touched), Pixel when there is a website, WhatsApp, form or WhatsApp as the destination. Part 2
+runs it: 30 and 90 days read first, cost per qualified lead and per sale from the CRM sheet,
+one goal and one audience with two or three creatives, naming and UTM, a learning budget worked
+out from the owner's own cost per lead, keep, stop and scale rules written before launch, no
+edits while learning, a daily look, a weekly review with one change, a monthly agency
+comparison, creative fatigue, lead follow-up speed, a weekly report and `ADS-LOG.md`. Access in
+order: computer use or the Chrome plugin in the owner's own Ads Manager; Meta's connector at
+mcp.facebook.com/ads (try once in Codex); the owner's own app and token through build-meta-ads.
+Publish, switch on, budget changes, pauses and live edits each need the owner's yes naming the
+account, amount per day and end date; the owner presses Publish. Meta's own help pages did not
+open here on 25 December 2026, so the kit gives no learning-phase or policy numbers: it says
+"check in Ads Manager".
+
+`install.sh` and `install.ps1` now install `first-mvp` (it was missing for Codex students) and
+remove an old `growtricity-start` only when the new front door landed and the old folder holds
+the kit marker; a link, or a folder the kit did not install, is left untouched and reported.
+The install line is unchanged. The plugin, marketplace and repo names are unchanged, so old
+install lines keep working. `first-mvp` is now a dependency of `growtricity-basic`. Tests: the
+routing table against what the installer lands, six classes, description length, the update
+over an old `growtricity-start` (with marker, without, and as a link or junction). Evals for both
+new skills.
+
 ## first-mvp v0.1.0, 23 December 2026
 
 A new skill for someone with an idea and nothing built: six questions, the one big guess, one

@@ -51,18 +51,20 @@ def check(name, ok, r=None):
 # A fresh install, then a re-run that replaces the kit's own folders.
 t, env, skills = setup()
 r = run(env)
-want = {"noguess", "business-blueprint", "simple-english", "build-first-crm-sheets", "quote-from-note",
+want = {"noguess", "business-blueprint", "first-mvp", "run-meta-ads", "simple-english", "build-first-crm-sheets", "quote-from-note",
         "daily-crm-report", "listing-and-whatsapp-link", "one-page-website", "remotion-ffmpeg-video",
-        "whatsapp-gateway", "growtricity-start", "keep-improving", *META}
+        "whatsapp-gateway", "growtricity-ai-lab", "keep-improving", *META}
 got = {p.name for p in skills.iterdir()}
 check("fresh install: exit 0 and every skill", r.returncode == 0 and got == want, r)
 check("the video skill keeps its Raw to Reel reference and template",
       all((skills / "remotion-ffmpeg-video" / f).is_file() for f in RAW_TO_REEL))
 check("keep-improving keeps its script", (skills / "keep-improving" / "scripts" / "keep-improving.mjs").is_file())
 
-# The start-here map: every installed skill is in the skill map exactly once, with a class.
-start = (ROOT / "plugins/growtricity-basic/skills/growtricity-start/SKILL.md").read_text()
-rows = re.findall(r"^\| ([a-z0-9-]+) \| (1|2|3|4|after) \|", start, re.M)
+# The front door: every installed skill is in its routing table exactly once, with a class.
+LAB = ROOT / "plugins/growtricity-basic/skills/growtricity-ai-lab"
+start = (LAB / "SKILL.md").read_text()
+class_text = (LAB / "references/classes.md").read_text()
+rows = re.findall(r"^\| ([a-z0-9-]+) \| ([1-6]|after) \|", start, re.M)
 mapped = [n for n, _ in rows]
 check("start-here map: every kit skill mapped exactly once",
       sorted(mapped) == sorted(want) and len(mapped) == len(set(mapped)), None)
@@ -70,14 +72,25 @@ if sorted(mapped) != sorted(want):
     print("  missing:", sorted(want - set(mapped)), "extra:", sorted(set(mapped) - want))
 classes = dict(rows)
 named = set()
-for n, body in re.findall(r"^## Class (\d): .*?\n(.*?)(?=^## )", start, re.M | re.S):
+found = re.findall(r"^## Class (\d): .*?\n(.*?)(?=^## )", class_text, re.M | re.S)
+check("six classes, numbered 1 to 6", [n for n, _ in found] == [str(i) for i in range(1, 7)])
+for n, body in found:
     line = re.search(r"^Skills: (.*)\.$", body, re.M)
     listed = [x.strip() for x in line.group(1).split(",")] if line else []
     named |= set(listed)
     check(f"class {n}: lists its skills, each one in the map", bool(listed) and all(x in classes for x in listed)
           and all(classes[x] == n for x in listed))
 check("every class-mapped skill appears in its class", named == {k for k, v in classes.items() if v != "after"})
-check("class 2 points to Raw to Reel", re.search(r"^## Class 2:.*?Raw to Reel.*?^## Class 3", start, re.M | re.S) is not None)
+check("class 2 points to Raw to Reel", re.search(r"^## Class 2:.*?Raw to Reel.*?^## Class 3", class_text, re.M | re.S) is not None)
+check("class 6 uses run-meta-ads", re.search(r"^## Class 6:.*?^Skills: run-meta-ads", class_text, re.M | re.S) is not None)
+
+# Skill descriptions stay under 1,024 characters, and the new skills have no em-dashes.
+for f in sorted((ROOT / "plugins").glob("*/skills/*/SKILL.md")):
+    m = re.search(r"^description: (?:>-|\|)\n(.*?)\n(?=[a-z_-]+:|---)", f.read_text(), re.M | re.S)
+    check(f"description under 1024 characters: {f.parent.name}", m is not None and len(" ".join(m.group(1).split())) < 1024)
+for d in ("growtricity-ai-lab", "run-meta-ads"):
+    texts = [p.read_text() for p in (ROOT / "plugins/growtricity-basic/skills" / d).rglob("*") if p.is_file()]
+    check(f"{d}: no em-dash or en-dash", not any("\u2014" in t or "\u2013" in t for t in texts))
 
 # install.ps1 copies the same kit-local skills as install.sh (static: no Windows here).
 local = lambda f: sorted(set(re.findall(r"plugins/[a-z0-9-]+/skills(?:/[a-z0-9-]+)?", (ROOT / f).read_text())))
@@ -93,6 +106,35 @@ check("WhatsApp gateway: nothing installed or started yet (lazy)", not (t / "wa"
 r = run(env)
 check("re-run replaces a folder the kit installed", r.returncode == 0 and not (skills / "noguess" / "stale.txt").exists()
       and (skills / "noguess" / "SKILL.md").is_file(), r)
+
+# An update over a kit that had growtricity-start: the old front door goes, only one stays.
+t, env, skills = setup()
+(skills / "growtricity-start").mkdir(parents=True)
+(skills / "growtricity-start" / "SKILL.md").write_text("old\n")
+(skills / "growtricity-start" / ".growtricity-kit").write_text("marker\n")
+r = run(env)
+got = {p.name for p in skills.iterdir()}
+check("update: old growtricity-start with the marker removed, one front door", r.returncode == 0
+      and "growtricity-start" not in got and "growtricity-ai-lab" in got, r)
+
+# A growtricity-start the kit did not install is left untouched and reported.
+t, env, skills = setup()
+(skills / "growtricity-start").mkdir(parents=True)
+(skills / "growtricity-start" / "SKILL.md").write_text("mine\n")
+r = run(env)
+check("foreign growtricity-start: untouched and reported", r.returncode == 0
+      and (skills / "growtricity-start" / "SKILL.md").read_text() == "mine\n" and "NOTE:" in r.stdout, r)
+
+# A link named growtricity-start is never followed or removed, even with the marker behind it.
+t, env, skills = setup()
+outside = t / "outside"
+outside.mkdir()
+(outside / ".growtricity-kit").write_text("planted\n")
+skills.mkdir(parents=True)
+(skills / "growtricity-start").symlink_to(outside, target_is_directory=True)
+r = run(env)
+check("linked growtricity-start: link and target untouched", (skills / "growtricity-start").is_symlink()
+      and (outside / ".growtricity-kit").is_file(), r)
 
 # A folder of the same name that the kit did not install is left untouched.
 t, env, skills = setup()

@@ -1,7 +1,8 @@
 # Day one: setting up a student's machine
 
-**Growtricity Basic course: one line installs the whole kit into Codex**, including
-`growtricity-start` (type `start`) and `keep-improving`.
+**Growtricity AI Lab (the Growtricity Basic course kit): one line installs the whole kit into
+Codex**, including the front door `growtricity-ai-lab` (type `start`), `run-meta-ads`,
+`first-mvp` and `keep-improving`.
 
 Mac (Terminal):
 
