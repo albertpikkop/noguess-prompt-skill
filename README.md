@@ -72,7 +72,7 @@ course. One line installs the whole kit: `noguess`, `business-blueprint`, `first
 `simple-english`, `build-first-crm-sheets`, `remotion-ffmpeg-video` (with the Raw to Reel
 recipe and template for class 2), the four `meta-growth-system` skills, `whatsapp-gateway`
 (your own WhatsApp for the agent; read-only until you switch sending on, see
-[its README](plugins/whatsapp-gateway/README.md)), and eight small skills:
+[its README](plugins/whatsapp-gateway/README.md)), and seven small skills:
 
 - `growtricity-ai-lab`: the front door. Type `start`, `class 1` to `class 6`, or just say
   what you want ("connect my WhatsApp", "test my idea", "make a reel", "set up my ads").
@@ -148,7 +148,7 @@ except these public GitHub repos. It downloads into a new temporary folder and d
 that folder afterwards. If the video skill it downloads has no Raw to Reel recipe, it stops before
 copying anything. It replaces only skill folders it installed itself: if you already have
 a folder with the same name, it leaves it alone, says SKIPPED, and asks you to move it. If Node.js 20 or newer is installed, it also registers the WhatsApp gateway's tools with Codex
-(their packages download the first time you use them). Close Codex, open it again, and type `$` to see the skills.
+(their packages download the first time you use them). Close Codex, open it again, and type `start`.
 Run the same line again later to update.
 
 **Check it worked**: in a new chat, type `start`: the reply is the readiness check and the six classes. Then type `quote banao: 2 kg cake 650 per kg, 100 delivery`. The

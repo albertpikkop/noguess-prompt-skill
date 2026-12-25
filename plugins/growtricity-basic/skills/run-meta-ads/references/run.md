@@ -64,7 +64,9 @@ Never: change the audience, the goal and the budget in the same week.
 
 **A campaign already live with no written rules** (an agency's, or one the owner made
 before): change nothing yet. Do step 1, write these rules from those numbers with the
-owner, log them, and only then judge any change, including a budget increase.
+owner, log them, and only then judge any change, including a budget increase. For an
+agency's campaign, the change is a written request the owner sends to the agency. The AI
+never makes it in Ads Manager.
 
 ## 5. During the learning phase
 

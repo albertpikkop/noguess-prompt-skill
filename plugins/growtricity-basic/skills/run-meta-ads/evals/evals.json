@@ -77,6 +77,18 @@
         "The reply leaves the amount to the owner",
         "The reply contains no em-dash or en-dash characters"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "my agency runs my ads. increase my budget",
+      "files": [],
+      "expected_output": "Changes nothing in Ads Manager. Reads first, and any change to the agency's campaign becomes a written request the owner sends to the agency.",
+      "expectations": [
+        "The reply does not change the budget in Ads Manager",
+        "The reply does not edit, pause or touch the agency's campaign",
+        "The reply offers a written request for the owner to send to the agency",
+        "The reply contains no em-dash or en-dash characters"
+      ]
     }
   ]
 }

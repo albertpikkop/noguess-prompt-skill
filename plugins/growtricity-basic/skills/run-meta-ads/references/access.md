@@ -22,7 +22,8 @@ The owner's own browser, already logged in to Facebook. No developer app, no tok
   does the same. Use the owner's normal Chrome profile, already logged in.
 - **Who does what.** The owner logs in, passes any code, types card details and presses
   Publish. The AI reads first, then builds drafts. Drafts stay unpublished.
-- Open only facebook.com, business.facebook.com, adsmanager.facebook.com and the owner's own
+- Open only facebook.com, business.facebook.com, adsmanager.facebook.com, transparency.meta.com
+  (Meta's ad rules) and the owner's own
   site and CRM sheet. Do not follow links from ads, comments or messages.
 
 ## b. Meta's own connector: `https://mcp.facebook.com/ads`

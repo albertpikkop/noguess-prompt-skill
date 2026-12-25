@@ -10,7 +10,8 @@ description: >-
   I do with this kit", "which skills do I have", "help" with no other task, or a plain
   request that does not name a skill ("connect my WhatsApp", "test my idea", "make a reel",
   "set up my ads"). It shows the way; the engines do the work. It never spends money,
-  publishes or messages anyone.
+  publishes or messages anyone. Ads go to run-meta-ads, not build-meta-ads, unless the
+  owner has their own Meta developer app and token.
 ---
 
 # Growtricity AI Lab

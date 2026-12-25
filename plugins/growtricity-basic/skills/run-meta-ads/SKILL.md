@@ -11,7 +11,8 @@ description: >-
   "weekly ads review", "my agency runs my ads, show me what I pay for", "increase my
   budget", "publish it", "ads ka kharcha dikhao", "ad chalu karo". It never publishes,
   switches on, changes a budget or pauses a live ad without the owner's yes for that exact
-  action, and the owner presses Publish. It never promises leads, sales or admissions.
+  action; the owner presses Publish. Use this, not build-meta-ads or meta-growth-system,
+  unless the owner has their own Meta developer app and token.
 ---
 
 # Run Meta ads
@@ -33,6 +34,8 @@ already done. Part 2, every week: one clear decision from real numbers, written 
 
 Follow [references/setup.md](references/setup.md) in order. For each step: check if it is
 done, do only what is missing, then verify. Read what exists first; skip what is done.
+Before each step that creates, links or changes something in Meta, say what you will do
+and wait for the owner's yes.
 The owner logs in, passes every code, and types every card detail. Ad account currency INR
 and time zone Asia/Kolkata: confirm before it is created, because they are hard to change.
 An agency already running ads: the owner keeps ownership and full control, the agency gets
