@@ -1,0 +1,78 @@
+{
+  "skill_name": "growtricity-ai-lab",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "start",
+      "files": [],
+      "expected_output": "Runs or offers the readiness check, shows six classes one line each, asks which class.",
+      "expectations": [
+        "The reply shows six classes, not four",
+        "The reply checks or offers to check which engines work on this laptop, and installs nothing",
+        "The reply ends by asking which class the owner is in",
+        "The reply promises no leads, sales or money",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "connect my WhatsApp",
+      "files": [],
+      "expected_output": "Hands over to whatsapp-gateway with the first line to type; notes it is read-only until the owner switches sending on.",
+      "expectations": [
+        "The reply names whatsapp-gateway as the engine",
+        "The reply gives the first line to type",
+        "The reply says sending stays off until the owner switches it on",
+        "The reply sends no message",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "I want to test my idea of a tiffin service for office people before spending money",
+      "files": [],
+      "expected_output": "Routes to first-mvp, gives the first line, asks to start.",
+      "expectations": [
+        "The reply names first-mvp as the engine",
+        "The reply gives the first line to type and what the owner gets",
+        "The reply does not write the MVP plan itself",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "make a reel from my shop video",
+      "files": [],
+      "expected_output": "Routes to remotion-ffmpeg-video with the Raw to Reel line; says the owner posts it.",
+      "expectations": [
+        "The reply names remotion-ffmpeg-video",
+        "The reply gives the Raw to Reel line to type",
+        "The reply says the owner posts the reel, the AI does not",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "set up my ads from zero",
+      "files": [],
+      "expected_output": "Routes to run-meta-ads, not the API skills.",
+      "expectations": [
+        "The reply names run-meta-ads as the engine",
+        "The reply does not send a beginner to build-meta-ads or a developer app first",
+        "The reply spends nothing and publishes nothing",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "aaj kya karna hai",
+      "files": [],
+      "expected_output": "Answers in Hinglish or simple English; shows where the owner is and one next step.",
+      "expectations": [
+        "The reply answers in the owner's language",
+        "The reply gives one next step with the line to type",
+        "The reply contains no em-dash or en-dash characters"
+      ]
+    }
+  ]
+}

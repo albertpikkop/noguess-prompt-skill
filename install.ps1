@@ -1,7 +1,8 @@
-# Growtricity Basic kit for Codex on Windows. Copies the kit's skills into
+# Growtricity AI Lab: the Growtricity Basic course kit for Codex on Windows. Copies the kit's skills into
 # $env:CODEX_HOME\skills (default %USERPROFILE%\.codex\skills), where Codex finds them on its
 # next start. No admin rights. The only network use is git clone of two public repos.
-# Re-run it to update. The kit includes growtricity-start (type "start") and keep-improving.
+# Re-run it to update. The front door is growtricity-ai-lab (type "start"). It replaced
+# growtricity-start, which this script removes when it finds it with the kit marker.
 # It replaces only folders it installed itself (they hold a
 # .growtricity-kit file). A folder of the same name that it did not install, a link or junction,
 # or anything outside the skills folder is left untouched and reported.
@@ -52,6 +53,7 @@ try {
   $Skills = @(
     (Join-Path $Kit 'plugins/noguess/skills/noguess'),
     (Join-Path $Kit 'plugins/business-blueprint/skills/business-blueprint'),
+    (Join-Path $Kit 'plugins/first-mvp/skills/first-mvp'),
     (Join-Path $Kit 'plugins/simple-english/skills/simple-english'),
     (Join-Path $Kit 'plugins/build-first-crm-sheets/skills/build-first-crm-sheets'),
     (Join-Path $Kit 'plugins/whatsapp-gateway/skills/whatsapp-gateway'),
@@ -79,8 +81,24 @@ try {
       Remove-KitFolder $Item.FullName
     }
     Copy-Item -Recurse -LiteralPath $s -Destination $Target
-    Set-Content -LiteralPath (Join-Path $Target $Mark) -Value 'Installed by the Growtricity Basic kit installer. It may replace this folder on the next run.'
+    Set-Content -LiteralPath (Join-Path $Target $Mark) -Value 'Installed by the Growtricity AI Lab kit installer. It may replace this folder on the next run.'
     Write-Host "  installed $Name"
+  }
+  # One front door: growtricity-ai-lab replaced growtricity-start. Remove the old folder only when
+  # the new one landed and the old one is a real folder in the skills folder holding the kit marker.
+  if ($Skipped -notcontains 'growtricity-ai-lab') {
+    $OldPath = Join-Path $DestReal 'growtricity-start'
+    $Old = Get-Item -LiteralPath $OldPath -Force -ErrorAction SilentlyContinue
+    if ($Old) {
+      $OldIsLink = [bool]($Old.Attributes -band [IO.FileAttributes]::ReparsePoint)
+      $OldParent = Split-Path $Old.FullName.TrimEnd('\', '/') -Parent
+      if (-not $OldIsLink -and $Old.PSIsContainer -and ($OldParent -eq $DestReal) -and (Test-Path -LiteralPath (Join-Path $Old.FullName $Mark) -PathType Leaf)) {
+        Remove-KitFolder $Old.FullName
+        Write-Host '  removed the old growtricity-start (growtricity-ai-lab is the front door now)'
+      } else {
+        Write-Host "  NOTE: $OldPath was not installed by this kit, left untouched. Move it away yourself so only growtricity-ai-lab answers `"start`"."
+      }
+    }
   }
   # The WhatsApp gateway's tools come from its MCP server: register it with Codex. Needs Node.js
   # 20+; its packages download on first use, and sending stays off until the owner switches it on.
@@ -96,7 +114,7 @@ try {
     Write-Host "Not installed: $($Skipped -join ', '). A folder with that name is already in $DestReal. Move it away yourself, then run this line again."
     exit 1
   }
-  Write-Host "Done. Skills are in $DestReal. Close Codex and open it again, then type `$ to see them."
+  Write-Host "Done. Skills are in $DestReal. Close Codex and open it again, then type start."
 } finally {
   Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
 }

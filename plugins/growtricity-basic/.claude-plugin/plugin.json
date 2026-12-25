@@ -1,7 +1,7 @@
 {
   "name": "growtricity-basic",
-  "version": "0.3.0",
-  "description": "The Growtricity Basic course kit in one install: noguess, business-blueprint, simple-english, build-first-crm-sheets, remotion-ffmpeg-video (with the Raw to Reel recipe), meta-growth-system and whatsapp-gateway (your own WhatsApp for the agent, read-only until you switch sending on), plus growtricity-start (type \"start\" or \"class 1\" to \"class 4\"), keep-improving (lessons from your corrections, so the assistant improves), a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp chat link and QR, and a one-page website.",
+  "version": "0.4.0",
+  "description": "Growtricity AI Lab: the Growtricity Basic course kit in one install, with one front door. growtricity-ai-lab (type \"start\", \"class 1\" to \"class 6\", or a plain request) checks the laptop and hands over to the right engine: noguess, business-blueprint, first-mvp, simple-english, build-first-crm-sheets, remotion-ffmpeg-video (with Raw to Reel), whatsapp-gateway (read-only until you switch sending on), meta-growth-system, and run-meta-ads (Meta ads set up from zero in your own Ads Manager, then run week by week; you press Publish). Plus keep-improving, a quote or bill from a one-line note, a daily report from the Google Sheet CRM, a Google listing check with a WhatsApp link and QR, and a one-page website.",
   "author": {
     "name": "Ashish Punj",
     "url": "https://ashishpunj.com"
@@ -15,11 +15,14 @@
     "india",
     "claude-code",
     "codex",
-    "whatsapp"
+    "whatsapp",
+    "growtricity-ai-lab",
+    "meta-ads"
   ],
   "dependencies": [
     "noguess",
     "business-blueprint",
+    "first-mvp",
     "simple-english",
     "build-first-crm-sheets",
     "remotion-ffmpeg-video",

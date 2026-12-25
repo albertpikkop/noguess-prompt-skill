@@ -49,9 +49,9 @@ function Check($Name, $Ok, $R) {
 $t = New-Case; $skills = Join-Path $t 'codex/skills'
 $r = Invoke-Install
 $names = (Get-ChildItem -Directory $skills).Name
-$want = @('noguess', 'business-blueprint', 'simple-english', 'build-first-crm-sheets', 'quote-from-note',
+$want = @('noguess', 'business-blueprint', 'first-mvp', 'run-meta-ads', 'simple-english', 'build-first-crm-sheets', 'quote-from-note',
   'daily-crm-report', 'listing-and-whatsapp-link', 'one-page-website', 'remotion-ffmpeg-video', 'whatsapp-gateway',
-  'growtricity-start', 'keep-improving') + $Meta
+  'growtricity-ai-lab', 'keep-improving') + $Meta
 Check 'fresh install: exit 0 and every skill' (($r.Code -eq 0) -and (-not (Compare-Object @($names | Sort-Object) @($want | Sort-Object)))) $r
 Check 'the video skill keeps its Raw to Reel reference and template' (@($RawToReel | Where-Object { -not (Test-Path (Join-Path $skills "remotion-ffmpeg-video/$_")) }).Count -eq 0) $null
 Check 'keep-improving keeps its script' (Test-Path (Join-Path $skills 'keep-improving/scripts/keep-improving.mjs')) $null
@@ -62,6 +62,30 @@ Check 'each installed folder holds the kit marker' (@($names | Where-Object { -n
 Set-Content (Join-Path $skills 'noguess/stale.txt') 'old'
 $r = Invoke-Install
 Check 're-run replaces a folder the kit installed' (($r.Code -eq 0) -and -not (Test-Path (Join-Path $skills 'noguess/stale.txt'))) $r
+
+# An update over a kit that had growtricity-start: the old front door goes, only one stays.
+$t = New-Case; $skills = Join-Path $t 'codex/skills'
+New-Item -ItemType Directory -Force -Path (Join-Path $skills 'growtricity-start') | Out-Null
+Set-Content (Join-Path $skills 'growtricity-start/SKILL.md') 'old'
+Set-Content (Join-Path $skills 'growtricity-start/.growtricity-kit') 'marker'
+$r = Invoke-Install
+Check 'update: old growtricity-start with the marker removed, one front door' (($r.Code -eq 0) -and -not (Test-Path (Join-Path $skills 'growtricity-start')) -and (Test-Path (Join-Path $skills 'growtricity-ai-lab/SKILL.md'))) $r
+
+# A growtricity-start the kit did not install is left untouched and reported.
+$t = New-Case; $skills = Join-Path $t 'codex/skills'
+New-Item -ItemType Directory -Force -Path (Join-Path $skills 'growtricity-start') | Out-Null
+Set-Content (Join-Path $skills 'growtricity-start/SKILL.md') 'mine'
+$r = Invoke-Install
+Check 'foreign growtricity-start: untouched and reported' (($r.Code -eq 0) -and ((Get-Content (Join-Path $skills 'growtricity-start/SKILL.md')) -eq 'mine') -and ($r.Out -match 'NOTE:')) $r
+
+# A junction named growtricity-start is never followed or removed, even with the marker behind it.
+$t = New-Case; $skills = Join-Path $t 'codex/skills'
+$outside = Join-Path $t 'outside'
+New-Item -ItemType Directory -Force -Path $outside, $skills | Out-Null
+Set-Content (Join-Path $outside '.growtricity-kit') 'planted'
+New-Item -ItemType Junction -Path (Join-Path $skills 'growtricity-start') -Target $outside | Out-Null
+$r = Invoke-Install
+Check 'junction growtricity-start: junction and target untouched' ((Test-Path (Join-Path $skills 'growtricity-start')) -and (Test-Path (Join-Path $outside '.growtricity-kit'))) $r
 
 # A folder of the same name that the kit did not install is left untouched.
 $t = New-Case; $skills = Join-Path $t 'codex/skills'
