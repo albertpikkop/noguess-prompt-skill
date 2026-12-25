@@ -62,6 +62,10 @@ SCALE only if KEEP held for <period>: raise the budget by a step the owner sets,
 Never: change the audience, the goal and the budget in the same week.
 ```
 
+**A campaign already live with no written rules** (an agency's, or one the owner made
+before): change nothing yet. Do step 1, write these rules from those numbers with the
+owner, log them, and only then judge any change, including a budget increase.
+
 ## 5. During the learning phase
 
 No edits to a live ad set while it learns: no budget, audience, goal or creative changes,
@@ -78,7 +82,9 @@ says which edits restart learning: check meta-rules.md or the ad set's Delivery 
   step 4. Choose ONE change, or no change. Ask the owner in the ask-first shape. Log it.
 - **Monthly.** Step 1 again, 30 and 90 days. If an agency runs ads: put the agency's
   campaigns and the owner's own side by side, cost per qualified lead and per sale from the
-  CRM, plus the agency fee. Show the numbers only; the owner decides. Never pause, edit or
+  CRM, plus the agency fee. Only the agency's ads, none of the owner's own: compare the
+  agency's cost per qualified lead and per sale, fee included, with the most the owner says
+  one qualified lead or one sale is worth to them. Show the numbers only; the owner decides. Never pause, edit or
   report on the agency's work to anyone but the owner.
 
 ## 7. Creative fatigue
