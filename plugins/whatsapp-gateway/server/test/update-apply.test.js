@@ -232,3 +232,17 @@ test('cut twice during the same release: it is skipped from then on', async () =
   await run(h, releaseFiles([NEW]))
   assert.deepEqual(loadUpdate(h.U).refused, ['9.1.0'])
 })
+
+test('two writers at once (the assistant saying a line while the updater installs) never lose the journal', async () => {
+  const { spawn } = await import('node:child_process')
+  const h = setup()
+  saveUpdate(h.U, { journal: { phase: 'checking', from: '9.0.0', to: '9.1.0', before: { service: true } } })
+  // Another process clears and sets "told" as fast as it can while this one updates the journal.
+  const store = new URL('../src/update/store.js', import.meta.url).href
+  const other = spawn(process.execPath, ['--input-type=module', '-e', `const s = await import(${JSON.stringify(store)}); const U = s.updatePaths(${JSON.stringify(h.home)}); for (let i = 0; i < 400; i++) s.saveUpdate(U, { told: i % 2 === 0 })`], { stdio: 'ignore' })
+  for (let i = 0; i < 400; i++) saveUpdate(h.U, cur => ({ journal: { ...cur.journal, n: i } }))
+  await new Promise(r => other.on('exit', r))
+  const j = loadUpdate(h.U).journal
+  assert.equal(j.n, 399)
+  assert.deepEqual(j.before, { service: true })
+})

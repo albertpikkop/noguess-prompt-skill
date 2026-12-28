@@ -36,13 +36,34 @@ export function loadUpdate(U) {
 }
 
 // Returns the new state with `change` applied and saved (a function gets the current state).
-export function saveUpdate(U, change) {
-  const cur = loadUpdate(U)
-  const next = { ...cur, ...(typeof change === 'function' ? change(cur) : change) }
+// The assistant (a line said, "stop updates") and the updater write this file from two processes:
+// each read-and-write holds state.lock, so neither ever writes over the other's change (the
+// journal above all). A lock left by a process that died is taken over after two seconds.
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+function withStateLock(U, fn) {
   ensurePrivateDir(U.dir)
-  writePrivateFile(`${U.state}.bak`, JSON.stringify(cur, null, 2) + '\n')
-  writePrivateFile(U.state, JSON.stringify(next, null, 2) + '\n')
-  return next
+  const lock = `${U.state}.lock`
+  for (let i = 0; ; i++) {
+    try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); break } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { continue }
+      if (age > 2000 || i > 400) { fs.rmSync(lock, { force: true }); continue }
+      pause(5)
+    }
+  }
+  try { return fn() } finally { fs.rmSync(lock, { force: true }) }
+}
+
+export function saveUpdate(U, change) {
+  return withStateLock(U, () => {
+    const cur = loadUpdate(U)
+    const next = { ...cur, ...(typeof change === 'function' ? change(cur) : change) }
+    writePrivateFile(`${U.state}.bak`, JSON.stringify(cur, null, 2) + '\n')
+    writePrivateFile(U.state, JSON.stringify(next, null, 2) + '\n')
+    return next
+  })
 }
 
 // One line per event: versions, steps and errors, never message text.

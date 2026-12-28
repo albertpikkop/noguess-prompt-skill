@@ -137,7 +137,9 @@ export async function rollback({ U, ops, waits, reason, transient }) {
   const st = loadUpdate(U)
   const j = st.journal
   if (!j) return { result: 'nothing-to-undo' }
-  const { before, from, to } = j
+  const { from, to } = j
+  // A journal without its record of before: go back with the service and the assistant both on.
+  const before = j.before || { service: true, assistant: true, linked: false, state: null, sending: false }
   if (before.assistant) await ops.stopAssistant()
   if (fs.existsSync(U.prev)) {
     try {
