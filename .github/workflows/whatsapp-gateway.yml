@@ -158,3 +158,18 @@ jobs:
       - name: update round under ${{ matrix.shell }}
         shell: pwsh
         run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/update-round.ps1 -Shell ${{ matrix.shell }} -OldSrc (Join-Path $env:RUNNER_TEMP 'old') -NewSrc $PWD.Path -NoUserPath
+  # The line a student's Codex really runs on Windows: irm <URL> | iex, with no WA_GATEWAY_SRC,
+  # so the installer clones ~/.whatsapp-gateway/src and on the next run git-pulls it. The script
+  # comes over HTTP from a local server, the clone from a local bare repo of this commit, and the
+  # home, the repo and the served folder all have a space in their path. Windows PowerShell 5.1,
+  # output redirected.
+  windows-irm:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: irm | iex under Windows PowerShell 5.1, clone then pull
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/irm-round.ps1 -Shell powershell -NewSrc $PWD.Path

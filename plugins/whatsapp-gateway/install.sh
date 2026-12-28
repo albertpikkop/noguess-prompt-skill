@@ -22,7 +22,7 @@ elif [ -d "$SRC/.git" ]; then
   }
 else
   mkdir -p "$HOME_DIR"; chmod 700 "$HOME_DIR"
-  git clone --depth 1 --quiet https://github.com/albertpikkop/noguess-prompt-skill "$SRC"
+  git clone --depth 1 --quiet "${WA_GATEWAY_REPO:-https://github.com/albertpikkop/noguess-prompt-skill}" "$SRC"   # WA_GATEWAY_REPO: for tests only
 fi
 
 if ! command -v ffmpeg >/dev/null 2>&1; then

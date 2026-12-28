@@ -127,7 +127,11 @@ try {
     # Only the lines meant for the owner (for example the old daily limit being lifted), not the JSON.
     $wa.Lines | Where-Object { $_ -match '^(Daily limit|Note):' } | ForEach-Object { Write-Host "  WhatsApp gateway: $_" }
     if ($wa.Code -eq 0) { Write-Host "  registered the WhatsApp gateway's tools for Codex" }
-    else { Write-Host '  WhatsApp gateway: could not register its tools with Codex (see plugins/whatsapp-gateway/README.md).' }
+    else {
+      # Show what it said, so the reason is not lost.
+      $wa.Lines | ForEach-Object { Write-Host "    $_" }
+      Write-Host '  WhatsApp gateway: could not register its tools with Codex (see plugins/whatsapp-gateway/README.md).'
+    }
   } else {
     Write-Host '  WhatsApp gateway: its tools need Node.js 20 or newer (nodejs.org). Install it, then run this line again.'
   }

@@ -39,6 +39,7 @@ if ($major -lt 20) { throw "Node.js 20 or newer is needed (found $(Get-NativeOut
 if (-not (Have 'git')) { throw 'Git is missing. Install it: winget install Git.Git  (then open a new PowerShell and run this again)' }
 
 $home_ = Join-Path $HOME '.whatsapp-gateway'
+$repo = if ($env:WA_GATEWAY_REPO) { $env:WA_GATEWAY_REPO } else { 'https://github.com/albertpikkop/noguess-prompt-skill' }  # WA_GATEWAY_REPO: for tests only
 $src = Join-Path $home_ 'src'
 if ($env:WA_GATEWAY_SRC) {
   $src = $env:WA_GATEWAY_SRC   # a local checkout (tests, or an offline copy)
@@ -49,7 +50,7 @@ if ($env:WA_GATEWAY_SRC) {
   }
 } else {
   New-Item -ItemType Directory -Force -Path $home_ | Out-Null
-  if ((Invoke-Native 'git' @('clone', '--depth', '1', '--quiet', 'https://github.com/albertpikkop/noguess-prompt-skill', $src)) -ne 0) {
+  if ((Invoke-Native 'git' @('clone', '--depth', '1', '--quiet', $repo, $src)) -ne 0) {
     throw 'Could not download the gateway (git clone failed). Check the internet and run this line again.'
   }
 }

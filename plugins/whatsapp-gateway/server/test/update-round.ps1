@@ -44,6 +44,17 @@ $cfg = '{"sending":{"enabled":true,"dailyCap":40,"allowedChats":["+15550100001"]
 $before = $own | ForEach-Object { (Get-FileHash -LiteralPath (Join-Path $W $_)).Hash }
 $storeBefore = (Get-Item -LiteralPath (Join-Path $W 'store.db')).Length
 
+# The old service must still be alive at this moment: its process and its /health answer.
+function Alive($svc) {
+  if (-not (Get-Process -Id $svc.pid -ErrorAction SilentlyContinue)) { return $false }
+  try {
+    $h = Invoke-RestMethod -Uri "http://127.0.0.1:$($svc.port)/health" -Headers @{ authorization = "Bearer $($svc.token)" } -TimeoutSec 5
+    return [bool]$h.ok -and ($h.pid -eq $svc.pid)
+  } catch { return $false }
+}
+if (-not (Alive $old)) { Fail "the old service (pid $($old.pid)) is not alive right before the update" }
+Ok "old service alive right before the update (process and /health, pid $($old.pid))"
+
 # 3. The new installer, in the shell under test, output redirected as Codex does.
 $savedPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($NoUserPath) { [Environment]::SetEnvironmentVariable('Path', $null, 'User') }
@@ -82,6 +93,8 @@ $new = Json 'service.json'
 $want = (Get-Content -Raw -LiteralPath (Join-Path $NewSrc 'plugins/whatsapp-gateway/server/package.json') | ConvertFrom-Json).version
 if ($new.version -ne $want) { Fail "the service is $($new.version), not $want" }
 if ($new.pid -eq $old.pid) { Fail 'the old service was not restarted' }
+if (Get-Process -Id $old.pid -ErrorAction SilentlyContinue) { Fail "the old service (pid $($old.pid)) is still running" }
+if (-not (Alive $new)) { Fail 'the new service does not answer /health' }
 $st = Gw @('status')
 if ($st -notmatch '"dailyLimit": "none"' -or $st -notmatch "`"version`": `"$want`"") { Fail "status: $st" }
 Ok "service restarted: pid $($old.pid) -> $($new.pid), version $want, no daily limit"
