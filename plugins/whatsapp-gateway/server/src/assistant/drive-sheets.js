@@ -34,6 +34,10 @@ const MAX_BLOCKS = 50
 const BEFORE = 3 // rows read before the known end, to see it is still the end
 const AFTER = 50 // rows read after it
 const MAX_WINDOWS = 10
+// Rows below the end are read in blocks of this size: one read of a 10,000-row tab with formatted
+// columns passes the connector's 2 MB answer limit and the tab would be refused.
+const BELOW_BLOCK = 500
+const MAX_BELOW = 40 // blocks in one turn (20,000 rows)
 
 const PLAIN = {
   connector_missing: 'Google Drive is not connected in Codex on this computer',
@@ -82,7 +86,7 @@ export function drivePrompt(task) {
     )
   } else if (task.op === 'prepare') {
     lines.push(
-      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" for exactly the range ${task.headerRange}, and once more for exactly the range ${task.columnRange}${task.belowRange ? `, and once more for exactly the range ${task.belowRange}` : ''}, each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat. Nothing else.`,
+      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" once for each of exactly these ranges, one call each, in this order: ${[task.headerRange, task.columnRange, ...(task.belowRanges || [])].filter(Boolean).join(', ')}; each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat. Nothing else.`,
     )
   } else if (task.op === 'write') {
     lines.push(
@@ -231,6 +235,21 @@ function gapIn(tail, lastRow) {
   }
   return start > 2 && blank >= GAP_ROWS && below != null ? below : null
 }
+// "Total", "Grand total", "Sub-total", "Totals:", "कुल" in any cell of the row.
+const TOTAL = /^\s*((grand|sub)[\s-]*)?totals?\b|^\s*कुल(\s|$)/i
+const totalRow = r => (r || []).some(c => c && TOTAL.test(c.text || ''))
+// from..to in blocks of BELOW_BLOCK rows.
+function belowBlocks(from, to) {
+  const out = []
+  for (let a = from; a <= to; a += BELOW_BLOCK) out.push({ from: a, to: Math.min(to, a + BELOW_BLOCK - 1) })
+  return out
+}
+// The rows of the blocks in a row: each block but the last filled one padded to its full size.
+function joinBlocks(parts, blocks) {
+  const last = parts.findLastIndex(p => p.some(filledRow))
+  if (last < 0) return []
+  return parts.slice(0, last + 1).flatMap((p, i) => (i < last ? [...p, ...Array.from({ length: blocks[i].to - blocks[i].from + 1 - p.length }, () => [])] : p))
+}
 // The completed read of exactly this range in exactly this file, or nothing.
 const readOf = (calls, id, range) => calls.find(c => c.tool === CELLS_TOOL && c.status === 'completed' && sameRange(rangeIn(c.arguments), range) && [null, id].includes(idIn(c.arguments)))
 
@@ -331,18 +350,20 @@ export class DriveSheets {
   // belowFrom to the tab's end, when asked), all from the raw results of this file and ranges.
   async look(sheet, tab, from, to, below = null) {
     const headerRange = `${quoteTab(tab)}!A1:${A1(MAX_COLS)}1`
-    const columnRange = `${quoteTab(tab)}!A${from}:${A1(MAX_COLS)}${to}`
-    const belowRange = below ? `${quoteTab(tab)}!A${below.from}:${A1(MAX_COLS)}${below.to}` : undefined
-    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange, belowRange }, [META_TOOL, CELLS_TOOL])
+    const columnRange = to >= from ? `${quoteTab(tab)}!A${from}:${A1(MAX_COLS)}${to}` : undefined // none: only the rows below
+    const blocks = below ? belowBlocks(below.from, below.to) : []
+    if (blocks.length > MAX_BELOW) throw new Error(`the tab "${tab}" has more than ${BELOW_BLOCK * MAX_BELOW} rows below its list, more than I read; nothing was written`)
+    const belowRanges = blocks.map(b => `${quoteTab(tab)}!A${b.from}:${A1(MAX_COLS)}${b.to}`)
+    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange, ...(belowRanges.length ? { belowRanges } : {}) }, [META_TOOL, CELLS_TOOL])
     const meta = got.calls.find(c => c.tool === META_TOOL && c.status === 'completed' && [null, sheet.id].includes(idIn(c.arguments)))
     const head = readOf(got.calls, sheet.id, headerRange)
     const body = readOf(got.calls, sheet.id, columnRange)
-    const under = belowRange ? readOf(got.calls, sheet.id, belowRange) : null
     const sheetId = meta ? tabIdFrom(resultData(meta.result), tab) : null
     const headers = head ? rowsFrom(resultData(head.result))?.[0] : null
-    const rows = body ? cellRowsFrom(resultData(body.result)) : null
-    const belowRows = under ? cellRowsFrom(resultData(under.result)) : null
-    if (sheetId == null || !headers?.length || !rows || (belowRange && !belowRows)) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
+    const rows = !columnRange ? [] : body ? cellRowsFrom(resultData(body.result)) : null
+    const parts = belowRanges.map(r => { const c = readOf(got.calls, sheet.id, r); return c ? cellRowsFrom(resultData(c.result)) : null })
+    if (sheetId == null || !headers?.length || !rows || parts.some(x => !x)) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
+    const belowRows = below ? joinBlocks(parts, blocks) : null
     return { sheetId, headers, rows, belowRows, rowCount: meta ? rowCountFrom(resultData(meta.result), tab) : null }
   }
 
@@ -357,7 +378,11 @@ export class DriveSheets {
     const got = (known && await this.fromWindow(sheet, tab, known)) || await this.whole(sheet, tab)
     const { sheetId, headers, lastRow, tail, gapAt, rowCount } = got
     const kept = known?.kinds || []
-    const found = headers.map((h, i) => columnKind(tail.map(r => r[i]).filter(Boolean)))
+    // A total row (its label may sit in the date column) and the row far below the list are not
+    // the list: they never decide a column's kind.
+    const start = lastRow - tail.length + 1
+    const listRows = tail.filter((r, i) => !totalRow(r) && start + i !== gapAt)
+    const found = headers.map((h, i) => columnKind(listRows.map(r => r[i]).filter(Boolean)))
     // A column with nothing in view keeps the kind the whole read found for it.
     const kinds = got.whole ? found : found.map((k, i) => (k.kind === 'empty' && kept[i] ? kept[i] : k))
     const cells = tail.flat().filter(c => c && c.kind !== 'empty')
@@ -384,8 +409,8 @@ export class DriveSheets {
         const tail = [...prev, ...rows].slice(-AFTER)
         const size = rowCount || from + BLOCK * MAX_BLOCKS
         if (end + 1 > size) return { sheetId, headers, lastRow: end, tail, gapAt: null, rowCount, whole: true }
-        const under = await this.look(sheet, tab, end + 1, size)
-        return this.settle({ sheetId, headers, end, tail, belowFrom: end + 1, belowRows: under.rows, rowCount, whole: true })
+        const under = await this.look(sheet, tab, end + 1, end, { from: end + 1, to: size })
+        return this.settle({ sheetId, headers, end, tail, belowFrom: end + 1, belowRows: under.belowRows, rowCount, whole: true })
       }
       prev = rows.slice(-AFTER)
     }

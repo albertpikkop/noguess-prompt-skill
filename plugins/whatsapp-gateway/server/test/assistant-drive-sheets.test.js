@@ -52,7 +52,7 @@ function fakeDrive({ headers = ['Date', 'Customer', 'Amount'], rows = [['28/12',
     if (t.op === 'read') events.push(call('get_spreadsheet_metadata', { spreadsheet_id: 'SHEETORDERS' }, sc({ spreadsheetId: 'SHEETORDERS' })))
     if (t.op === 'prepare') {
       events.push(call('get_spreadsheet_metadata', { spreadsheet_id: t.id }, sc({ spreadsheetId: t.id, sheets: [{ properties: { sheetId: 0, title: 'Notes' } }, { properties: { sheetId: 1234, title: 'Orders', gridProperties: { rowCount: Math.max(1000, sheet.cells.length) } } }] })))
-      for (const range of [t.headerRange, t.columnRange, t.belowRange].filter(Boolean)) {
+      for (const range of [t.headerRange, t.columnRange, ...(t.belowRanges || [])].filter(Boolean)) {
         const { from, to, width } = parseRange(range)
         events.push(call('get_spreadsheet_cells', { spreadsheet_id: t.id, range }, sc({ range, ...grid(sheet.cells, from, to, width) })))
       }
@@ -333,12 +333,12 @@ test('a big tab is read whole once, in blocks; after that only a window around t
   const f = fakeDrive({ headers: ['Item', 'Amount'], rows })
   const r = await f.d.append(SHEET, 'Orders', { Item: 'x', Amount: '5' })
   assert.equal(r.row, 452)
-  const firstRanges = f.turns.filter(t => t.t.op === 'prepare').map(t => t.t.columnRange)
-  assert.deepEqual(firstRanges, ["'Orders'!A2:Z201", "'Orders'!A202:Z401", "'Orders'!A402:Z601", "'Orders'!A452:Z1000"], 'then everything below the end, once')
+  const firstRanges = f.turns.filter(t => t.t.op === 'prepare').map(t => t.t.columnRange || t.t.belowRanges.join(' '))
+  assert.deepEqual(firstRanges, ["'Orders'!A2:Z201", "'Orders'!A202:Z401", "'Orders'!A402:Z601", "'Orders'!A452:Z951 'Orders'!A952:Z1000"], 'then everything below the end, once, in blocks')
   f.turns.length = 0
   const r2 = await f.d.append(SHEET, 'Orders', { Item: 'y', Amount: '6' })
   assert.equal(r2.row, 453)
-  assert.deepEqual(f.turns.filter(t => t.t.op === 'prepare').map(t => [t.t.columnRange, t.t.belowRange]), [["'Orders'!A449:Z502", "'Orders'!A503:Z1000"]], 'one small window and the rest below, in one turn')
+  assert.deepEqual(f.turns.filter(t => t.t.op === 'prepare').map(t => [t.t.columnRange, ...(t.t.belowRanges || [])]), [["'Orders'!A449:Z502", "'Orders'!A503:Z1000"]], 'one small window and the rest below, in one turn')
   // Rows removed by hand since: the kept end is no longer the end, so the tab is read whole again.
   f.sheet.cells.splice(400, 30)
   f.turns.length = 0
@@ -447,4 +447,37 @@ test('the line about something far below: only after 5 or more blank rows, and s
   const five = fakeDrive({ headers: ['Item', 'Amount'], rows: [['Tea', num(40)], [], [], [], [], [], ['Total', num(40)]] })
   await five.d.append(SHEET, 'Orders', { Item: 'x', Amount: '2' })
   assert.equal(five.d.gapOf('SHEETORDERS', 'Orders'), 8)
+})
+
+test('everything below the end is read in blocks, so a 10,000-row tab with formatted columns is not refused', async () => {
+  const fmt = { effectiveFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } }
+  const blank = Array.from({ length: 9990 }, () => [{ ...fmt }, { ...fmt }])
+  blank[8000] = ['Total', num(100)] // row 8004, far below
+  const f = fakeDrive({ headers: ['Item', 'Amount'], rows: [['Tea', num(40)], ['Milk', num(60)], ...blank] })
+  const r = await f.d.append(SHEET, 'Orders', { Item: 'Sugar', Amount: '55' })
+  assert.equal(r.row, 8005, 'under the total, where Google puts it')
+  assert.equal(r.checked, true)
+  assert.equal(f.d.gapOf('SHEETORDERS', 'Orders'), 8004)
+  const ranges = f.turns.filter(t => t.t.op === 'prepare').flatMap(t => [t.t.columnRange, ...(t.t.belowRanges || [])].filter(Boolean))
+  assert.ok(ranges.length > 3)
+  for (const range of ranges) {
+    const m = range.match(/A(\d+):Z(\d+)$/)
+    assert.ok(Number(m[2]) - Number(m[1]) + 1 <= 500, `${range} is one block at most`)
+  }
+  const last = ranges.at(-1).match(/Z(\d+)$/)[1]
+  assert.equal(Number(last), 9993, 'read to the end of the tab')
+})
+
+test('a Total row whose label sits in the date column does not make the dates text', async () => {
+  const date = (n) => ({ formattedValue: String(n), effectiveValue: { numberValue: n }, effectiveFormat: { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } } })
+  const rows = [[date(46383), 'Tea', num(40)], [date(46384), 'Milk', num(60)], [{ formattedValue: 'Total', effectiveValue: { stringValue: 'Total' } }, '', num(100)]]
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Amount'], rows })
+  await f.d.append(SHEET, 'Orders', { Date: '29/12/2026', Item: 'Sugar', Amount: '55' })
+  const cell = f.sheet.cells.at(-1)[0]
+  assert.equal(typeof cell.effectiveValue.numberValue, 'number', 'the date went in as a date')
+  // And a total far below, read through the window: the same.
+  const g = fakeDrive({ headers: ['Date', 'Item', 'Amount'], rows: [[date(46383), 'Tea', num(40)], ...Array.from({ length: 6 }, () => []), [{ formattedValue: 'Grand Total', effectiveValue: { stringValue: 'Grand Total' } }, '', num(40)]] })
+  await g.d.append(SHEET, 'Orders', { Date: '29/12/2026', Item: 'a', Amount: '1' })
+  await g.d.append(SHEET, 'Orders', { Date: '30/12/2026', Item: 'b', Amount: '2' })
+  assert.equal(typeof g.sheet.cells.at(-1)[0].effectiveValue.numberValue, 'number')
 })
