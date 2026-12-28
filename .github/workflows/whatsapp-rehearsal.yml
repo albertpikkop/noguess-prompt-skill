@@ -1,0 +1,69 @@
+# The ready WhatsApp assistant rehearsed on a real Windows machine, the way a student with an old
+# self-made assistant meets it: install, the move (copy first, forced fault, back-out), photo to
+# the right sheet, Hindi, mixed and English voice notes with a spoken reply, a restart, the
+# internet away, Codex missing, signed out and slow, a second run of the update and the way back.
+# A home folder with spaces: "Rehearsal User" for the deciding runs, and a Hindi user name. Fake WhatsApp and sheets, a Codex stand-in:
+# nothing links to WhatsApp. Each part runs twice on fresh machines; both must pass.
+name: whatsapp-rehearsal
+on:
+  pull_request:
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+      - '.github/workflows/whatsapp-rehearsal.yml'
+  push:
+    branches: ['albertpikkop/wa-windows-rehearsal', 'albertpikkop/wa-rehearsal-move']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-rehearsal:
+    name: windows-rehearsal (${{ matrix.user }}, run ${{ matrix.run }}, ${{ matrix.part }})
+    timeout-minutes: 60
+    runs-on: windows-latest
+    # Every group side by side, each on its own fresh machine, for a user folder with a space
+    # ("Rehearsal User") and a Hindi user name. "current" is a student already on the version
+    # now on main: the plain sentence, one self-update with a throwaway key, a kept correction.
+    strategy:
+      fail-fast: false
+      matrix:
+        user: ['Rehearsal User', 'विद्यार्थी घर']
+        run: [1]
+        part: [move, faults, restart, net, voice, current]
+    steps:
+      - uses: actions/checkout@v4
+      # The version the student has before the update: main as released.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: earlier-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install the test packages
+        working-directory: plugins/whatsapp-gateway/server
+        run: npm ci --no-audit --no-fund
+      - name: does a folder copy work into a Hindi path on this machine
+        continue-on-error: true
+        working-directory: plugins/whatsapp-gateway/server
+        run: node test/rehearsal/cpsync-probe.mjs "${{ runner.temp }}/cpsync probe"
+      - name: Google Sheets through the fake connector (the assistant's own code)
+        if: matrix.part == 'move'
+        working-directory: plugins/whatsapp-gateway/server
+        run: node --test test/rehearsal/drive-sheets.test.mjs
+      - name: rehearsal run ${{ matrix.run }} (${{ matrix.part }})
+        if: always()
+        shell: pwsh
+        env:
+          REHEARSAL_PART: ${{ matrix.part }}
+          REHEARSAL_USER: ${{ matrix.user }}
+        run: node plugins/whatsapp-gateway/server/test/rehearsal/rehearse.mjs (Join-Path $env:RUNNER_TEMP 'Run ${{ matrix.run }}') $PWD.Path 47811 (Join-Path $PWD.Path 'earlier-version')
+      - name: keep the reports and logs (no message text in the assistant's own logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal-reports-${{ matrix.run }}-${{ matrix.part }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/Run */report.json
+            ${{ runner.temp }}/Run */logs/*.log
+            ${{ runner.temp }}/Run */Rehearsal Users/*/.whatsapp-gateway/assistant/logs/*.log
+          if-no-files-found: warn
