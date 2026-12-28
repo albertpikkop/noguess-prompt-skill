@@ -42,6 +42,20 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     auth: folderHash(path.join(s.W, 'auth')),
   })
   const sameOwned = (a, b) => ['rule', 'sheets', 'sending', 'name', 'link'].filter(k => a[k] !== b[k]).concat(sameMap(a.auth, b.auth) ? [] : ['auth'])
+  // Every gateway service and every assistant running for this student (any app folder).
+  const running = () => {
+    const all = commandsNaming(s.W)
+    return {
+      services: all.filter(c => /[\\/]src[\\/]service(-main)?\.js|fake-service\.mjs/i.test(c)),
+      assistants: all.filter(c => /[\\/]daemon\.js/i.test(c)),
+    }
+  }
+  const oneOfEach = async () => {
+    const r = await waitFor(() => { const x = running(); return x.services.length === 1 && x.assistants.length === 1 ? x : null }, { timeoutMs: 20000, everyMs: 2000 })
+    const x = r || running()
+    must(r, `not one service and one assistant: services ${JSON.stringify(x.services.map(c => c.slice(0, 220)))}, assistants ${JSON.stringify(x.assistants.map(c => c.slice(0, 220)))}`)
+    return x
+  }
   const launcherVersion = () => readJson(path.join(s.W, 'launcher', 'package.json'))?.version
   const assistantOnNewCode = async () => {
     const { appId } = await import(pathToFileURL(runtime).href)
@@ -94,6 +108,7 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     const lost = sameOwned(before, after)
     must(!lost.length, `changed by the update: ${lost.join(', ')} (${JSON.stringify(after)})`)
     must(onNew, `the assistant does not run this version's code after the plain sentence (run.json: ${JSON.stringify(readJson(path.join(A, 'run.json')))}, launcher ${launcherVersion()})`)
+    await oneOfEach()
     const svcApp = readJson(path.join(s.W, 'service.json'))?.app || ''
     const others = fs.readdirSync(path.join(s.W, 'app')).filter(n => !n.startsWith('.') && path.join(s.W, 'app', n).toLowerCase() !== svcApp.toLowerCase())
     const fromOthers = others.flatMap(n => commandsNaming(path.join(s.W, 'app', n)).map(c => `[${n}] ${c.slice(0, 200)}`))
@@ -115,6 +130,7 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     must(svc, `the service is not on ${newVersion}: ${JSON.stringify(readJson(path.join(s.W, 'service.json')))}`)
     must(launcherVersion() === newVersion, `the launcher is on ${launcherVersion()}`)
     must(await waitFor(assistantOnNewCode, { timeoutMs: 60000 }), 'the assistant does not run the new code')
+    await oneOfEach()
     const services = processesNaming(path.join(s.W, 'app')).length
     const after = await owned()
     const lost = sameOwned(before, after)
@@ -123,7 +139,7 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     must(told, 'the owner was not told in the chat')
     const a = await ask('text (after the self-update)', { text: 'update ke baad?' })
     must(a.answer?.includes('update ke baad'), `answer after the update: ${a.answer}`)
-    return `updated to ${newVersion} in ${secs} s after the paste step; ${services} process(es) from the app folders; the owner read: "${told.text}"; answer ${a.row.answerSecs} s`
+    return `updated to ${newVersion} in ${secs} s after the paste step; one service and one assistant; ${services} process(es) from the app folders; the owner read: "${told.text}"; answer ${a.row.answerSecs} s`
   }, [G])
 
   await step('a correction from the owner is kept and still used after a power cut and the next login', async () => {
@@ -142,13 +158,14 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     must(ran.every(x => x.code === 0), `login start failed: ${JSON.stringify(ran)}`)
     if (!(await waitFor(async () => (await s.ctl.state())?.state === 'open', { timeoutMs: 60000 }))) await s.startWhatsApp()
     must(await waitFor(() => status().running, { timeoutMs: 60000 }), `the assistant did not come back after login: ${JSON.stringify(ran)}`)
+    await oneOfEach()
     const since = Date.now()
     const b = await ask('text (after the restart)', { text: 'Example Traders ka bill kahan daalun?' })
     must(b.answer, 'no answer after the restart')
     const prompts = s.calls().filter(x => x.t >= since && x.args[0] === 'exec').map(x => x.prompt || '')
     must(prompts.some(p => p.includes(CORRECTION)), 'Codex was not given the correction after the restart')
     must(fs.readFileSync(files.memory, 'utf8').includes(CORRECTION) && fs.readFileSync(files.memory, 'utf8').includes(RULE), 'memory.md lost the correction or the rule')
-    return `kept in memory.md and given to Codex after the login (${ran.map(x => x.file).join(', ')}); answer ${b.row.answerSecs} s`
+    return `one service and one assistant after the login; kept in memory.md and given to Codex after the login (${ran.map(x => x.file).join(', ')}); answer ${b.row.answerSecs} s`
   }, [G])
 
   if (releaseServer) killHard(releaseServer)
