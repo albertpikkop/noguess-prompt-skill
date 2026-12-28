@@ -79,9 +79,11 @@ export function killHard(pid) {
 }
 
 // Processes whose command line names this folder (how an agent built by hand shows up).
+// PowerShell writes its output in the console's code page unless told otherwise: UTF-8 here, so a
+// command line under a Hindi user name is matched as written.
 export function processesNaming(dir) {
   if (WIN) {
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
     let rows = []
     try { rows = [].concat(JSON.parse(r.stdout || '[]')) } catch {}
     return rows.filter(p => String(p.CommandLine || '').toLowerCase().includes(dir.toLowerCase()) && !/Get-CimInstance/.test(p.CommandLine)).map(p => p.ProcessId)
@@ -142,7 +144,7 @@ export function mapDiff(a, b) {
 // The processes whose command line names `dir`, with that command line (for a failure report).
 export function commandsNaming(dir) {
   if (WIN) {
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
     let rows = []
     try { rows = [].concat(JSON.parse(r.stdout || '[]')) } catch {}
     return rows.filter(p => String(p.CommandLine || '').toLowerCase().includes(dir.toLowerCase()) && !/Get-CimInstance/.test(p.CommandLine)).map(p => `${p.ProcessId} ${p.CommandLine}`)
