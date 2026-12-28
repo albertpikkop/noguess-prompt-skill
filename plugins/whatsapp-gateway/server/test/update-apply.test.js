@@ -280,16 +280,21 @@ test('after a rollback the old service slow to come back is restarted once more,
   }
 })
 
-test('a refused release is kept as refused and said as refused, not as no internet', async () => {
+test('a refused release is said as refused, not as no internet; kept as refused only when it is really ours', async () => {
+  // Signed with another key: not ours, so not kept (the real one may still come), but said.
   const h = setup('9.1.0')
   const forged = rel('9.3.0', { privateKey: newKeys().privateKey })
   const r = await runUpdate({ home: h.home, env, ops: h.ops, key: keys.publicKey, fetchImpl: fakeFetch(releaseFiles([forged])), forced: true, waits })
   assert.equal(r.result, 'refused')
-  const st = loadUpdate(h.U)
-  assert.deepEqual(st.refused, ['9.3.0'])
-  assert.equal(st.notice, SAY.refused('9.3.0'))
-  assert.notEqual(st.notice, SAY.notNow)
-  // Not fetched again.
+  assert.equal(loadUpdate(h.U).notice, SAY.refused('9.3.0'))
+  assert.deepEqual(loadUpdate(h.U).refused, [])
+  // Signed by the release key but broken inside: kept as refused and not fetched again.
+  const broken = rel('9.4.0', { edit: dir => fs.rmSync(path.join(dir, 'server', 'src', 'assistant', 'daemon.js')) })
+  saveUpdate(h.U, { lastLook: null, notice: null })
+  const r2 = await runUpdate({ home: h.home, env, ops: h.ops, key: keys.publicKey, fetchImpl: fakeFetch(releaseFiles([broken])), forced: true, waits })
+  assert.equal(r2.result, 'refused', JSON.stringify(r2))
+  assert.deepEqual(loadUpdate(h.U).refused, ['9.4.0'])
+  assert.equal(loadUpdate(h.U).notice, SAY.refused('9.4.0'))
   saveUpdate(h.U, { lastLook: null })
-  assert.equal((await run(h, releaseFiles([forged]))).result, 'latest')
+  assert.equal((await run(h, releaseFiles([broken]))).result, 'latest')
 })

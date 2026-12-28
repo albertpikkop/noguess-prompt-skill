@@ -25,7 +25,7 @@ export const SAY = Object.freeze({
   updated: v => `I updated myself to version ${v}. Everything works as before.`,
   latest: v => `I am already on the newest version (${v}).`,
   wentBack: (to, from) => `Version ${to} did not pass my checks, so I went back to ${from}. Nothing else changed.`,
-  refused: v => `I found version ${v}, but it did not pass my safety check (its signature or contents are not right), so I did not install it and will not try it again. Nothing changed.`,
+  refused: v => `I found version ${v}, but it did not pass my safety check (its signature or contents are not right), so I did not install it. Nothing changed.`,
   notNow: 'I could not look for a new version just now (no internet, or WhatsApp is not running). I will try again later by myself.',
   stuck: 'An update did not work and I could not go back to the old version by myself. Please ask Codex to run the WhatsApp gateway install line again.',
 })

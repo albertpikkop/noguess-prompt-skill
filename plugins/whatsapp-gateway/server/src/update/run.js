@@ -78,10 +78,15 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   }
   saveUpdate(U, { lastLook: new Date(now).toISOString() })
   const staged = U.staged(rel.version)
+  // Set once the bundle matches what the release key signed: a fault after that is in the real
+  // release itself, so it is kept as refused. Before it (a bad signature, a tag that does not
+  // match, a cut-off download) it may not be our release at all, and the real one may still come.
+  let signedContent = false
   try {
     const manifest = acceptable(verifyEnvelope(await safeFetch(envelopeUrl(config, rel), { config, fetchImpl }), key), { floor, refused: st.refused })
     if (manifest.version !== rel.version) throw Object.assign(new Error('the signed version is not the tagged one'), { code: 'REFUSED' })
     const buf = checkBundle(await safeFetch(bundleUrl(config, rel), { config, fetchImpl, maxBytes: BUNDLE_MAX, timeoutMs: 10 * 60 * 1000 }), manifest)
+    signedContent = true
     removeOwned(staged, U.dir)
     fs.rmSync(staged, { recursive: true, force: true })
     unpackBundle(buf, staged)
@@ -90,22 +95,16 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     markOwned(path.join(staged, 'server'))
   } catch (e) {
     fs.rmSync(staged, { recursive: true, force: true })
-    if (e.code !== 'REFUSED') {
+    // No internet, or a download cut off halfway (the bundle then does not match): try later.
+    if (e.code !== 'REFUSED' || e.transient) {
       ops.log('download-failed', { version: rel.version, err: e.message })
       tell(SAY.notNow)
       return { result: 'offline', why: e.message }
     }
-    // Refused: kept, so it is not fetched again, and said as what it is. A bundle that does not
-    // match may be a cut-off download: refused from the second time on.
-    const tries = (st.interrupted?.[rel.version] || 0) + 1
-    const keep = !e.transient || tries >= 2
-    saveUpdate(U, s => ({
-      refused: keep ? [...new Set([...(s.refused || []), rel.version])] : s.refused,
-      interrupted: e.transient ? { ...s.interrupted, [rel.version]: tries } : s.interrupted,
-      last: { at: new Date(now).toISOString(), result: 'refused', to: rel.version, why: e.message },
-    }))
-    ops.log('refused', { version: rel.version, err: e.message, kept: keep })
-    tell(keep ? SAY.refused(rel.version) : SAY.notNow)
+    if (signedContent) saveUpdate(U, s => ({ refused: [...new Set([...(s.refused || []), rel.version])] }))
+    saveUpdate(U, { last: { at: new Date(now).toISOString(), result: 'refused', to: rel.version, why: e.message } })
+    ops.log('refused', { version: rel.version, err: e.message, kept: signedContent })
+    tell(SAY.refused(rel.version))
     return { result: 'refused', why: e.message }
   }
   const prep = ops.prepareApp(path.join(staged, 'server'))
