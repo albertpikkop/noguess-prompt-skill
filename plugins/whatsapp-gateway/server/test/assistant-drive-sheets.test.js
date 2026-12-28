@@ -419,3 +419,32 @@ test('a date with no year gets this year before the yes; 4,250/- is 4250', () =>
   assert.equal(cleanNumber('4,250/-'), 4250)
   assert.equal(cleanNumber('Rs 1,60,000'), 160000)
 })
+
+test('the line about something far below: only after 5 or more blank rows, and said again while it is true', async () => {
+  // 30 blank rows, then a total: found, and still found after each new row goes under it.
+  const rows = [['Tea', num(40)], ['Milk', num(60)], ...Array.from({ length: 30 }, () => []), ['Total', num(100)]]
+  const f = fakeDrive({ headers: ['Item', 'Amount'], rows })
+  assert.equal((await f.d.append(SHEET, 'Orders', { Item: 'Sugar', Amount: '55' })).row, 35)
+  assert.equal(f.d.gapOf('SHEETORDERS', 'Orders'), 34)
+  for (const [item, at] of [['Salt', 36], ['Rice', 37], ['Dal', 38], ['Oil', 39]]) {
+    assert.equal((await f.d.append(SHEET, 'Orders', { Item: item, Amount: '5' })).row, at)
+    assert.equal(f.d.gapOf('SHEETORDERS', 'Orders'), 34, `still said after ${item}`)
+  }
+  // The total taken away and its stretch filled in: no longer true, no longer said.
+  for (let r = 4; r <= 34; r++) f.sheet.cells[r - 1] = [{ formattedValue: 'x', effectiveValue: { stringValue: 'x' } }]
+  await f.d.append(SHEET, 'Orders', { Item: 'Ghee', Amount: '9' })
+  assert.equal(f.d.gapOf('SHEETORDERS', 'Orders'), null)
+
+  // Only 3 blank rows, or 1 blank row at the end of a 200-row block: near, not far: not said.
+  const near = fakeDrive({ headers: ['Item', 'Amount'], rows: [['Tea', num(40)], [], [], [], ['Note', num(1)]] })
+  await near.d.append(SHEET, 'Orders', { Item: 'x', Amount: '2' })
+  assert.equal(near.d.gapOf('SHEETORDERS', 'Orders'), null)
+  const big = [...Array.from({ length: 199 }, (_, i) => [String(i), num(i)]), [], ['after', num(1)]]
+  const g = fakeDrive({ headers: ['Item', 'Amount'], rows: big })
+  await g.d.append(SHEET, 'Orders', { Item: 'x', Amount: '2' })
+  assert.equal(g.d.gapOf('SHEETORDERS', 'Orders'), null)
+  // Exactly 5 blank rows: said.
+  const five = fakeDrive({ headers: ['Item', 'Amount'], rows: [['Tea', num(40)], [], [], [], [], [], ['Total', num(40)]] })
+  await five.d.append(SHEET, 'Orders', { Item: 'x', Amount: '2' })
+  assert.equal(five.d.gapOf('SHEETORDERS', 'Orders'), 8)
+})

@@ -215,17 +215,21 @@ const normRange = r => String(r ?? '').trim().replace(/^'((?:[^']|'')*)'!/, (m, 
 const sameRange = (a, b) => normRange(a) === normRange(b)
 const filledRow = r => (r || []).some(c => c && c.kind !== 'empty')
 const GAP_ROWS = 5 // this many empty rows above the last filled one: something far below the list
-// The first row after a long empty stretch near the end (a total under the list), or null.
+// The first filled row under the lowest stretch of GAP_ROWS or more empty rows in the tail (a total
+// far below the list, and any rows since put under it), or null. tail: the rows up to lastRow, in
+// a row. A stretch that runs into the top of the tail counts too (the window starts in it), but
+// not one that runs up to the column names: a list that starts lower is not something far below.
 function gapIn(tail, lastRow) {
+  const start = lastRow - tail.length + 1
   let blank = 0
+  let below = null
   for (let i = tail.length - 1; i >= 0; i--) {
-    if (filledRow(tail[i])) {
-      const at = lastRow - tail.length + 1 + i + blank + 1
-      if (blank >= GAP_ROWS) return lastRow - at < 3 ? at : null // only a few rows down there
-      blank = 0
-    } else blank++
+    if (!filledRow(tail[i])) { blank++; continue }
+    if (blank >= GAP_ROWS && below != null) return below
+    blank = 0
+    below = start + i
   }
-  return null
+  return start > 2 && blank >= GAP_ROWS && below != null ? below : null
 }
 // The completed read of exactly this range in exactly this file, or nothing.
 const readOf = (calls, id, range) => calls.find(c => c.tool === CELLS_TOOL && c.status === 'completed' && sameRange(rangeIn(c.arguments), range) && [null, id].includes(idIn(c.arguments)))
@@ -363,10 +367,12 @@ export class DriveSheets {
   }
 
   // The end seen, then the rows below it: anything there is where Google will really append.
+  // The rows between the end and belowFrom were read empty: they are put in, so the tail is in a row.
   settle({ sheetId, headers, end, tail, belowFrom, belowRows, rowCount, whole }) {
-    const firstFilled = (belowRows || []).findIndex(filledRow)
-    if (firstFilled < 0) return { sheetId, headers, lastRow: end, tail, gapAt: gapIn(tail, end), rowCount, whole }
-    return { sheetId, headers, lastRow: belowFrom - 1 + belowRows.length, tail: [...tail, ...belowRows].slice(-AFTER), gapAt: belowFrom + firstFilled, rowCount, whole }
+    if (!(belowRows || []).some(filledRow)) return { sheetId, headers, lastRow: end, tail, gapAt: gapIn(tail, end), rowCount, whole }
+    const lastRow = belowFrom - 1 + belowRows.length
+    const all = [...tail, ...Array.from({ length: Math.max(0, belowFrom - end - 1) }, () => []), ...belowRows].slice(-AFTER)
+    return { sheetId, headers, lastRow, tail: all, gapAt: gapIn(all, lastRow), rowCount, whole }
   }
 
   async whole(sheet, tab) {
@@ -388,7 +394,10 @@ export class DriveSheets {
 
   // null when the kept end is no longer the end (rows were removed): then the tab is read whole.
   async fromWindow(sheet, tab, known) {
-    let from = Math.max(2, known.end - BEFORE)
+    // A row far below the list seen last time: the window starts in the empty stretch above it, so
+    // it is seen again while it is there (and the owner told again).
+    const stretch = known.gapAt ? known.gapAt - GAP_ROWS : null
+    let from = Math.max(2, stretch && known.end - stretch < AFTER - BEFORE ? Math.min(known.end - BEFORE, stretch) : known.end - BEFORE)
     let tail = []
     for (let w = 0; w < MAX_WINDOWS; w++) {
       const to = (w === 0 ? known.end : from - 1) + AFTER
