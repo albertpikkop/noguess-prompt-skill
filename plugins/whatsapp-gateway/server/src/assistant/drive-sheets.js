@@ -39,6 +39,7 @@ const MAX_WINDOWS = 10
 // columns passes the connector's 2 MB answer limit and the tab would be refused.
 const BELOW_BLOCK = 500
 const MAX_BELOW = 40 // blocks in one turn (20,000 rows)
+const BELOW_FIELDS = 'formattedValue,effectiveValue'
 
 const PLAIN = {
   connector_missing: 'Google Drive is not connected in Codex on this computer',
@@ -87,7 +88,7 @@ export function drivePrompt(task) {
     )
   } else if (task.op === 'prepare') {
     lines.push(
-      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" once for each of exactly these ranges, one call each, in this order: ${[task.headerRange, task.columnRange, ...(task.belowRanges || [])].filter(Boolean).join(', ')}; each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat. Nothing else.`,
+      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" once for each of exactly these ranges, one call each, in this order: ${[task.headerRange, task.columnRange].filter(Boolean).join(', ')}; each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat.${task.belowRanges?.length ? ` Then the rows below, once for each of exactly these ranges, one call each, in this order: ${task.belowRanges.join(', ')}; each with the cell fields formattedValue and effectiveValue only.` : ''} Nothing else.`,
     )
   } else if (task.op === 'write') {
     lines.push(
@@ -357,7 +358,9 @@ export class DriveSheets {
     const blocks = below ? belowBlocks(below.from, below.to) : []
     if (blocks.length > MAX_BELOW) throw new Error(`the tab "${tab}" has more than ${BELOW_BLOCK * MAX_BELOW} rows below its list, more than I read; nothing was written`)
     const belowRanges = blocks.map(b => `${quoteTab(tab)}!A${b.from}:${A1(MAX_COLS)}${b.to}`)
-    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange, ...(belowRanges.length ? { belowRanges } : {}) }, [META_TOOL, CELLS_TOOL])
+    // The rows below are read as values only: a long stretch of empty cells with only a format
+    // then stays small (the connector's answer limit), and only where data is matters there.
+    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange, ...(belowRanges.length ? { belowRanges, belowFields: BELOW_FIELDS } : {}) }, [META_TOOL, CELLS_TOOL])
     const meta = got.calls.find(c => c.tool === META_TOOL && c.status === 'completed' && [null, sheet.id].includes(idIn(c.arguments)))
     const head = readOf(got.calls, sheet.id, headerRange)
     const body = readOf(got.calls, sheet.id, columnRange)
@@ -366,7 +369,8 @@ export class DriveSheets {
     const rows = !columnRange ? [] : body ? cellRowsFrom(resultData(body.result)) : null
     const parts = belowRanges.map(r => { const c = readOf(got.calls, sheet.id, r); return c ? cellRowsFrom(resultData(c.result)) : null })
     if (sheetId == null || !headers?.length || !rows || parts.some(x => !x)) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
-    const belowRows = below ? joinBlocks(parts, blocks) : null
+    // Read without formats: such a row never decides a column's kind (a date would look like a number).
+    const belowRows = below ? joinBlocks(parts, blocks).map(r => Object.assign([...r], { plain: true })) : null
     return { sheetId, headers, rows, belowRows, rowCount: meta ? rowCountFrom(resultData(meta.result), tab) : null }
   }
 
@@ -384,7 +388,7 @@ export class DriveSheets {
     // A total row (its label may sit in the date column) and the row far below the list are not
     // the list: they never decide a column's kind.
     const start = lastRow - tail.length + 1
-    const listRows = tail.filter((r, i) => !totalRow(r) && start + i !== gapAt)
+    const listRows = tail.filter((r, i) => !r.plain && !totalRow(r) && start + i !== gapAt)
     const found = headers.map((h, i) => columnKind(listRows.map(r => r[i]).filter(Boolean)))
     // A column with nothing in view keeps the kind the whole read found for it.
     const kinds = got.whole ? found : found.map((k, i) => (k.kind === 'empty' && kept[i] ? kept[i] : k))

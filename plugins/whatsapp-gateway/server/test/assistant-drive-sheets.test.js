@@ -38,6 +38,10 @@ function grid(rows, from, to, width) {
 }
 const parseRange = r => { const m = r.match(/!([A-Z]+)(\d+):([A-Z]+)(\d+)$/); return { from: Number(m[2]), to: Number(m[4]), width: m[3].charCodeAt(0) - 64 } }
 
+function stripFormats(g) {
+  return JSON.parse(JSON.stringify(g, (k, v) => (k === 'effectiveFormat' ? undefined : v)))
+}
+
 function fakeDrive({ headers = ['Date', 'Customer', 'Amount'], rows = [['28/12', 'Ravi', '4,250']], tamper = null, read = null } = {}) {
   const P = ensureFolders(assistantPaths(tmpHome()))
   const sheet = { cells: [headers, ...rows].map(r => r.map(asCell)) }
@@ -54,7 +58,11 @@ function fakeDrive({ headers = ['Date', 'Customer', 'Amount'], rows = [['28/12',
       events.push(call('get_spreadsheet_metadata', { spreadsheet_id: t.id }, sc({ spreadsheetId: t.id, sheets: [{ properties: { sheetId: 0, title: 'Notes' } }, { properties: { sheetId: 1234, title: 'Orders', gridProperties: { rowCount: Math.max(1000, sheet.cells.length) } } }] })))
       for (const range of [t.headerRange, t.columnRange, ...(t.belowRanges || [])].filter(Boolean)) {
         const { from, to, width } = parseRange(range)
-        events.push(call('get_spreadsheet_cells', { spreadsheet_id: t.id, range }, sc({ range, ...grid(sheet.cells, from, to, width) })))
+        const g = grid(sheet.cells, from, to, width)
+        // Rows below asked for values only: what a real read gives (a cell with only a format is empty).
+        const valuesOnly = (t.belowRanges || []).includes(range) && t.belowFields && !t.belowFields.includes('effectiveFormat')
+        const part = valuesOnly ? stripFormats(g) : g
+        events.push(call('get_spreadsheet_cells', { spreadsheet_id: t.id, range }, sc({ range, ...part })))
       }
     }
     if (t.op === 'write') {
@@ -493,4 +501,22 @@ test('a write turn that ends with "Cannot find module" is never run again, even 
   f.d.brain = { locate: () => ({ command: 'codex', prefix: [], file: '/new/codex' }) }
   await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Asha', Amount: '5' }), /Codex was not found on this computer/)
   assert.equal(writes, 1, 'the write turn ran once')
+})
+
+test('rows below the list are read as values only (small), and never decide a column kind', async () => {
+  const D = n => ({ formattedValue: String(n), effectiveValue: { numberValue: n }, effectiveFormat: { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } } })
+  const fmt = { effectiveFormat: { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } } }
+  // A date list, a long formatted stretch, a total, and rows already under the total.
+  const rows = [[D(46383), 'Tea', num(40)], ...Array.from({ length: 400 }, () => [{ ...fmt }, {}, {}]), [{ formattedValue: 'Total', effectiveValue: { stringValue: 'Total' } }, '', num(40)], [D(46384), 'Milk', num(60)]]
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Amount'], rows })
+  const r = await f.d.append(SHEET, 'Orders', { Date: '30/12/2026', Item: 'Sugar', Amount: '55' })
+  assert.equal(r.row, 405)
+  assert.equal(r.checked, true)
+  assert.equal(typeof f.sheet.cells.at(-1)[0].effectiveValue.numberValue, 'number', 'the date still goes in as a date')
+  const prep = f.turns.filter(t => t.t.op === 'prepare' && t.t.belowRanges?.length)
+  assert.ok(prep.length >= 1)
+  for (const t of prep) {
+    assert.equal(t.t.belowFields, 'formattedValue,effectiveValue')
+    assert.match(t.input, /the rows below, .*formattedValue and effectiveValue only/i)
+  }
 })
