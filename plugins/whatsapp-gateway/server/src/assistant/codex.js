@@ -37,14 +37,31 @@ export function findCodex({ settings = {}, platform = process.platform, env = pr
 }
 
 // Run a program with arguments (no shell), stdin text, a time limit. Resolves { code, stdout, stderr }.
-export function runProgram(command, args, { input = '', timeoutMs = 180000, cwd, env = process.env } = {}) {
+// On Windows a .cmd starts node, which starts codex.exe: killing the first leaves the others
+// running and holding the output pipes, so the whole tree is stopped with taskkill /T /F, and the
+// answer comes from 'exit' when 'close' does not follow (a grandchild still holds a pipe).
+export const CLOSE_GRACE_MS = 2000
+
+export function stopTree(child, { platform = process.platform, spawnFn = spawn } = {}) {
+  if (platform === 'win32' && child.pid) {
+    try {
+      spawnFn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
+      return
+    } catch {}
+  }
+  child.kill()
+}
+
+export function runProgram(command, args, { input = '', timeoutMs = 180000, cwd, env = process.env, platform = process.platform, spawnFn = spawn } = {}) {
   return new Promise(resolve => {
     let stdout = ''
     let stderr = ''
     let done = false
-    const child = spawn(command, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
-    const timer = setTimeout(() => { stderr += `\n(stopped after ${Math.round(timeoutMs / 1000)} s)`; child.kill() }, timeoutMs)
-    const end = r => { if (!done) { done = true; clearTimeout(timer); resolve(r) } }
+    const child = spawnFn(command, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const timer = setTimeout(() => { stderr += `\n(stopped after ${Math.round(timeoutMs / 1000)} s)`; stopTree(child, { platform, spawnFn }) }, timeoutMs)
+    let grace = null
+    const end = r => { if (!done) { done = true; clearTimeout(timer); clearTimeout(grace); resolve(r) } }
+    child.on('exit', code => { grace = setTimeout(() => end({ code: code ?? -1, stdout, stderr }), CLOSE_GRACE_MS) })
     child.stdout.on('data', d => { stdout += d; if (stdout.length > 2e6) stdout = stdout.slice(-1e6) })
     child.stderr.on('data', d => { stderr += d; if (stderr.length > 2e6) stderr = stderr.slice(-1e6) })
     child.on('error', e => end({ code: -1, stdout, stderr: `${stderr}${e.message}` }))

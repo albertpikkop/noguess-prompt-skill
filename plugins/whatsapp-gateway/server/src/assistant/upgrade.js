@@ -94,19 +94,34 @@ export function processesUsing(dir, { platform = process.platform, run = spawnSy
 const stamp = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
 // Step 1, safe to run any time: copy each old assistant folder and write what was found.
-export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs = processesUsing, starts = dir => findOldStarts(dir) }) {
-  const agents = findOwnAgents(P.gatewayHome)
+// only: the owner named one old assistant ("move Sunny to the new assistant"); the others stay.
+export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs = processesUsing, starts = dir => findOldStarts(dir), only = null }) {
+  const agents = findOwnAgents(P.gatewayHome).filter(a => !only || sameName(only, a.name) || sameName(only, scanAgent(a.dir).name))
   const plan = agents.map(a => {
     const backup = path.join(backupRoot(home), `${a.name}-${stamp(now)}`)
     fs.mkdirSync(path.dirname(backup), { recursive: true })
     fs.cpSync(a.dir, backup, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
     return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir), starts: starts(a.dir) }
   })
-  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ at: now.toISOString(), plan }, null, 2) + '\n')
+  // A move already in place keeps its way back: what it stopped and switched off then.
+  const earlier = moveInPlace(P)
+  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ at: now.toISOString(), plan, ...(earlier && { applied: earlier.applied, stopped: earlier.stopped, startsOff: earlier.startsOff }) }, null, 2) + '\n')
   return plan
 }
 
-export function describePlan(plan) {
+// "Sunny", "sunny", "Sunny bot" and the folder "sunny-bot" are one name; "Sun" is not.
+const plainName = x => String(x || '').toLowerCase().replace(/\b(bot|agent|assistant)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '')
+export const sameName = (a, b) => !!plainName(a) && plainName(a) === plainName(b)
+
+// The record of a move that was made and not undone, or null.
+function moveInPlace(P) {
+  const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
+  return saved?.applied && !saved.undone ? { applied: saved.applied, stopped: saved.stopped || [], startsOff: saved.startsOff || [] } : null
+}
+
+const uniqueBy = (list, key) => [...new Map(list.map(x => [key(x), x])).values()]
+
+export function describePlan(plan, { moving = false } = {}) {
   if (!plan.length) return 'No other assistant folder was found in the WhatsApp gateway folder. Nothing to upgrade.'
   const lines = []
   for (const a of plan) {
@@ -118,12 +133,15 @@ export function describePlan(plan) {
     lines.push(`  Running now: ${a.processes.length ? a.processes.map(p => `pid ${p.pid}`).join(', ') : 'no'}`)
     lines.push(`  Starts by itself through: ${a.starts?.length ? a.starts.map(x => (x.kind === 'task' ? `scheduled task "${x.name}"` : x.file)).join('; ') : 'nothing found'}`)
   }
+  if (moving) return lines.join('\n')
   lines.push('', 'Nothing was changed in the old folder. To switch: "wa-assistant upgrade --yes" stops the old one (if running), carries these over and switches this assistant on. "wa-assistant back" undoes it.')
   return lines.join('\n')
 }
 
 // Step 2, after the owner's yes: carry over, stop the old one, remember how to start it again.
-export function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offStarts = switchOffStarts }) {
+// The old assistant's processes are listed again here (a number saved hours ago may belong to
+// another program by now) and each must be gone before this returns; failed lists those that are not.
+export async function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offStarts = switchOffStarts, procs = processesUsing, waitMs = 6000 }) {
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
   if (!saved?.plan?.length) throw new Error('Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.')
   let name = null
@@ -136,10 +154,20 @@ export function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offSt
     memory.remember((a.found.business || []).map(text => ({ kind: 'business', text })))
     memory.remember(a.found.rules.map(text => ({ kind: 'rule', text })))
     memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}. Connect it to write rows: ask Codex "connect my sheet to my WhatsApp assistant".` })))
-    for (const p of a.processes) { try { kill(p.pid); stopped.push({ ...p, dir: a.dir }) } catch {} }
+    for (const p of procs(a.dir)) { try { kill(p.pid) } catch {} stopped.push({ ...p, dir: a.dir }) }
   }
-  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(), stopped, startsOff }, null, 2) + '\n')
-  return { name, stopped, startsOff }
+  let left = []
+  for (let t = 0; t <= waitMs; t += 300) {
+    left = saved.plan.flatMap(a => procs(a.dir))
+    if (!left.length) break
+    await new Promise(r => setTimeout(r, 300))
+  }
+  // A second move (the old one already stopped by the first) adds to the way back, never replaces it.
+  const earlier = moveInPlace(P) || { stopped: [], startsOff: [] }
+  const allStopped = uniqueBy([...earlier.stopped, ...stopped], p => `${p.dir}\n${p.command}`)
+  const allOff = uniqueBy([...earlier.startsOff, ...startsOff], x => JSON.stringify(x))
+  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(), stopped: allStopped, startsOff: allOff }, null, 2) + '\n')
+  return { name, stopped, startsOff, failed: left }
 }
 
 // "ps" shows a command line without its quotes ("/x/Student Home/bot.js" looks like two words).
@@ -166,9 +194,10 @@ export function windowsStartScript(p) {
 // The way back: this assistant off (done by the caller), the old one started again as it ran.
 export function undoUpgrade({ P, platform = process.platform, onStarts = restoreStarts }) {
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
-  const restored = onStarts(saved?.startsOff || [], { platform })
+  const live = saved?.undone ? { startsOff: [], stopped: [] } : saved
+  const restored = onStarts(live?.startsOff || [], { platform })
   const started = []
-  for (const p of saved?.stopped || []) {
+  for (const p of live?.stopped || []) {
     if (platform === 'win32') {
       // The command line goes into a small .cmd file as it was, so its quotes stay intact
       // ("cmd /c <line>" would strip them and break paths with spaces).
@@ -182,5 +211,7 @@ export function undoUpgrade({ P, platform = process.platform, onStarts = restore
       started.push(p.command)
     }
   }
+  // Done once: a second "back" must not start the old one twice.
+  if (saved?.applied && !saved.undone) writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, undone: new Date().toISOString() }, null, 2) + '\n')
   return { started, restored, backups: (saved?.plan || []).map(a => a.backup) }
 }

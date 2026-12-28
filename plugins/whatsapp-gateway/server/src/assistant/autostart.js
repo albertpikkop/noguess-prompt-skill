@@ -22,7 +22,8 @@ export function autostartFile({ platform = process.platform, env = process.env, 
 export function autostartContent({ platform = process.platform, node = process.execPath, script }) {
   if (platform === 'win32') {
     // A minimised window shows for a moment at login while it starts the hidden assistant.
-    return `@echo off\r\nstart "" /min "${node}" "${script}" ensure\r\n`
+    // chcp 65001 first: cmd reads the rest as UTF-8, so a user name in Hindi or with accents works.
+    return `@echo off\r\nchcp 65001 >nul\r\nstart "" /min "${node}" "${script}" ensure\r\n`
   }
   if (platform === 'darwin') {
     return `<?xml version="1.0" encoding="UTF-8"?>

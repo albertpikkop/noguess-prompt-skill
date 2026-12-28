@@ -11,7 +11,7 @@ description: >-
   freely; never message anyone else the owner did not name in this conversation. Also the
   owner's own ready-made assistant in that chat ("switch on my WhatsApp assistant", "call it
   Sarthi", "check my assistant", "connect my sheet to my WhatsApp assistant", "upgrade my
-  WhatsApp assistant"): the wa-assistant command.
+  WhatsApp assistant", "move Sunny to the new assistant"): the wa-assistant command.
 ---
 
 # WhatsApp gateway
@@ -125,6 +125,18 @@ them the sheet and tabs it reports. They may also send the URL in their own chat
 than `app`, `assistant`, `auth`, `bin`, `launcher`, `logs`, `media`, `src`, `tmp`), and asks to
 upgrade, or `wa-assistant on` or `check` mentions it:
 
+**"Move <name> to the new assistant"** (also as the end of "update my WhatsApp skill from ...
+and move Sunny to the new assistant"): those words are the owner's yes, for that one old
+assistant only. Ask nothing more. Run `wa-assistant upgrade --from "<name>" --yes`. It copies
+the old one first, carries over its name, sheets, rules and business notes, stops it, switches
+this one on and checks every part; if a part fails, it puts the old one back by itself and prints
+one line. Tell the owner what it printed in two plain lines, and: send "check yourself" in your
+own chat. "No old assistant called ..." means nothing was changed: tell the owner the names it
+found and wait. Exit code 3 always means the old one still answers as before. If sending is off,
+do not switch it on; the check says what the owner does.
+
+Otherwise:
+
 1. Run `wa-assistant upgrade`. It copies that folder to `~/.whatsapp-gateway-backups/` first and
    changes nothing in it. Show the owner what it printed: the name, sheets and rules it found,
    and whether the old one is running.
@@ -152,9 +164,11 @@ them outside the sandbox.
    `sending.dailyLimit` is `"none"` or the owner's own number, and that `sending.enabled` and
    `linked` are as before. Service not running afterwards? Call `whatsapp_status`.
 3. The owner's own agent (a folder in `~/.whatsapp-gateway` other than `app`, `assistant`,
-   `auth`, `bin`, `launcher`, `logs`, `media`, `src`, `tmp`): first offer the ready assistant
-   instead ("The owner's own assistant" above: `wa-assistant upgrade`). If the owner wants to keep
-   their own, do this, in this order. Never edit `auth/`, `store.db` or `config.json`.
+   `auth`, `bin`, `launcher`, `logs`, `media`, `src`, `tmp`) stays the owner's: an update never
+   stops, moves or replaces it. Only when the owner's words also say "move <name> to the new
+   assistant" do the move ("The owner's own assistant" above: `wa-assistant upgrade --from
+   "<name>" --yes`) after steps 1 and 2, and skip the rest of this step. Otherwise keep their own
+   working with this version, in this order. Never edit `auth/`, `store.db` or `config.json`.
    1. Copy the whole folder to `~/.whatsapp-gateway-backups/<folder>-<date and time>` first, and
       tell the owner where. Edit nothing before the copy exists.
    2. Make it skip every message with `sentByAgent: true` when it picks what to answer (add this
@@ -168,6 +182,7 @@ them outside the sandbox.
       step 2 failed, leave the limit too and say why.
    4. Show the owner each change (file, before, after) and where the copy is.
 4. Tell the owner in two plain lines what changed and that sending and the link are as before.
+   Never switch sending on or off in an update.
 
 ## When something is off
 

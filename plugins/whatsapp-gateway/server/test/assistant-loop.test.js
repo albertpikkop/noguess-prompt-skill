@@ -44,7 +44,8 @@ const textsToMe = sock => selfSent(sock).map(s => s.content.text)
 test('yes and no words in Hindi, Punjabi and English', () => {
   for (const w of ['yes', 'Haan', 'haan ji', 'ha', 'ok', 'Theek hai', 'bhej do', 'likh do', '👍', 'हाँ', 'ਹਾਂ', 'Yes!']) assert.equal(isYes(w), true, w)
   for (const w of ['no', 'nahi', 'nahin', 'mat bhejo', 'cancel', 'ਨਹੀਂ', 'नहीं']) assert.equal(isNo(w), true, w)
-  for (const w of ['yes but change the name', 'haan aur ek kaam', 'ok 5 rows']) assert.equal(isYes(w), false, w)
+  for (const w of ['haan ab sahi hai, likh do', 'ok bhej do', 'हाँ अब सही है', 'theek hai likh do please']) assert.equal(isYes(w), true, w)
+  for (const w of ['yes but change the name', 'haan aur ek kaam', 'ok 5 rows', 'haan naam Neeta hai', 'hahaha']) assert.equal(isYes(w), false, w)
 })
 
 test('first start answers nothing old; then each new owner message once, in order, never its own replies', async () => {
@@ -64,6 +65,19 @@ test('first start answers nothing old; then each new owner message once, in orde
   // Its own replies are in the self-chat marked sentByAgent; they are never answered.
   const read = await s.gw.readMessages({ chat: 'me' })
   assert.equal(read.messages.filter(m => m.sentByAgent).length, 2)
+})
+
+test('a message written right after "on", before the first look, is answered', async () => {
+  const s = await setup()
+  s.a.state.startedAt = (T0 + 40) * 1000 + 300 // "wa-assistant on" returned at this time
+  ownerSays(s.gw, 'OLD1', 'from before the switch', T0 + 1)
+  ownerSays(s.gw, 'NEW1', 'hello Sarthi', T0 + 40) // the same second as "on"
+  await s.a.tick() // first look, 1.5 s later
+  await s.a.tick()
+  s.clock.now = (T0 + 110) * 1000
+  await s.a.tick()
+  assert.deepEqual(s.calls.map(c => c.items[0].text), ['hello Sarthi'])
+  assert.deepEqual(textsToMe(s.sock), ['ok 1'])
 })
 
 test('other chats, messages from other people and messages it sent are never answered', async () => {

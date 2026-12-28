@@ -120,13 +120,44 @@ async function sheet() {
 
 async function upgrade() {
   ensureFolders(P)
+  const from = flag('from')
   if (!flag('yes')) {
-    const plan = prepareUpgrade({ P })
+    const plan = prepareUpgrade({ P, only: from && from !== true ? from : null })
     return console.log(describePlan(plan))
   }
+  // "Move Sunny to the new assistant": the owner's own words are the yes, for that one only.
+  // The copy is made and the old one looked at now, in the same run.
+  if (from && from !== true) {
+    const named = prepareUpgrade({ P, only: from })
+    if (!named.length) {
+      const here = findOwnAgents(P.gatewayHome).map(a => a.name)
+      console.log(`Nothing was changed: there is no old assistant called "${from}" here${here.length ? ` (found: ${here.join(', ')})` : ''}.`)
+      process.exitCode = 3
+      return
+    }
+    console.log(describePlan(named, { moving: true }))
+  } else if (!fs.existsSync(path.join(P.dir, 'upgrade.json'))) {
+    console.log('Nothing was changed: run "wa-assistant upgrade" first (it copies the old assistant and shows what it found).')
+    process.exitCode = 3
+    return
+  }
+  // Before the old one is touched: the parts without which nobody would answer must work.
+  const codexPath = flag('codex')
+  if (codexPath && codexPath !== true) updateSettings({ codexPath }, P)
+  const plan = JSON.parse(fs.readFileSync(path.join(P.dir, 'upgrade.json'), 'utf8')).plan || []
+  const oldName = plan.find(a => a.found?.name)?.found.name || plan[0]?.name || 'the old assistant'
+  const before = await runChecks({ P, settings: loadSettings(P), rpc, parts: buildParts({ P, settings: loadSettings(P) }) })
+  const missing = before.filter(x => !x.ok && MUST_WORK.has(x.part) && x.part !== 'Running')
+  if (missing.length) {
+    console.log(`Nothing was changed: ${missing.map(b => b.say).join(' ')} So ${oldName} keeps answering as before.`)
+    for (const b of missing) if (b.fix) console.log(`What to do: ${b.fix}`)
+    process.exitCode = 3
+    return
+  }
   const parts = buildParts({ P, settings: loadSettings(P) })
-  const r = applyUpgrade({ P, memory: parts.memory })
-  const old = r.name || 'the old assistant'
+  const r = await applyUpgrade({ P, memory: parts.memory })
+  const old = r.name || oldName
+  if (r.failed.length) return backOut(old, `I could not stop it (still running: ${r.failed.map(p => `pid ${p.pid}`).join(', ')}).`)
   console.log(`Carried over into ${parts.memory.P.memory}. Stopped: ${r.stopped.length ? r.stopped.map(p => `pid ${p.pid}`).join(', ') : 'nothing was running'}.${r.startsOff.length ? ` Its start at login is switched off (${r.startsOff.length}).` : ''}`)
   if (r.name && !flag('name')) args.push('--name', r.name)
   try { await on() } catch (e) { return backOut(old, `I did not start (${e.message})`) }
@@ -182,6 +213,7 @@ const HELP = `wa-assistant: your own assistant in your WhatsApp chat ("Message y
   wa-assistant voice setup                            download what voice notes need (once)
   wa-assistant sheet [add <URL>]                      connect a Google Sheet
   wa-assistant upgrade [--yes]                        move from an assistant built by hand (copies it first)
+  wa-assistant upgrade --from "Sunny" --yes           the owner said "move Sunny to the new assistant": copy, move, check
   wa-assistant back                                   undo the upgrade
   wa-assistant start | stop | run | ensure            the background assistant
 

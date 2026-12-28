@@ -15,6 +15,14 @@ export { isYes, isNo }
 const PENDING_MS = 30 * 60 * 1000
 const FIRST_LOOK_FLOOR_MS = 10 * 60 * 1000
 
+// What the conversation keeps of a confirmed action from another person's document: where it
+// went and how many rows, never the details.
+function docDone(p, yes) {
+  if (!yes) return LINES.docReply
+  const done = p.actions.map(x => (x.kind === 'sheet' ? `wrote ${x.rows.length} row${x.rows.length > 1 ? 's' : ''} to "${x.rows[0].sheet.name}" › ${x.rows[0].tab}` : x.kind === 'send' ? `sent the message to ${x.name}` : 'noted it in memory'))
+  return `[${done.join('; ')}, from a document; its details are not kept]`
+}
+
 export class Assistant {
   constructor({ rpc, brain, sheets, voice, P, settings, memory, now = Date.now, log = () => {}, commands = {} }) {
     Object.assign(this, { rpc, brain, sheets, voice, P, settings, memory, now, log, commands })
@@ -88,11 +96,15 @@ export class Assistant {
     return { paused: true }
   }
 
+  // Everything from before it was switched on is old. A message written in the seconds between
+  // "on" and this first look is new and is answered (WhatsApp times are whole seconds).
   firstLook(messages) {
     const floor = this.now() - FIRST_LOOK_FLOOR_MS
-    const newest = messages.reduce((t, m) => Math.max(t, tsOf(m)), 0)
+    const onAt = this.state.startedAt ? Math.floor(this.state.startedAt / 1000) * 1000 : Infinity
+    const old = messages.filter(m => tsOf(m) < onAt)
+    const newest = old.reduce((t, m) => Math.max(t, tsOf(m)), 0)
     this.state.since = Math.max(newest, floor)
-    this.state.handled = messages.filter(m => tsOf(m) === newest).map(m => m.id)
+    this.state.handled = old.filter(m => tsOf(m) === newest).map(m => m.id)
     this.state.startedAt = this.now()
     this.save()
     this.log('started', { since: this.state.since })
@@ -189,7 +201,7 @@ export class Assistant {
       if ((pending.early || []).includes(one.id)) { this.pending = pending; return { text: LINES.early, kinds: ['early'] } }
       const text = isYes(one.text) ? await this.runPending(pending) : LINES.notSent
       this.memory.addTurn('owner', one.text)
-      this.memory.addTurn('assistant', pending.fromDocument ? LINES.docReply : text)
+      this.memory.addTurn('assistant', pending.fromDocument ? docDone(pending, isYes(one.text)) : text)
       return { text, kinds: [isYes(one.text) ? 'confirm' : 'cancel'] }
     } else if (!pending && batch.length === 1 && isYes(batch[0].text || '') && this.lastAskAt && this.now() - this.lastAskAt > PENDING_MS) {
       return { text: LINES.expired }

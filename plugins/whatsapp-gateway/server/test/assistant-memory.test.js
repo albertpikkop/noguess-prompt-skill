@@ -83,3 +83,12 @@ test('the conversation survives a restart, keeps only the newest lines, and hide
   assert.ok(fs.readFileSync(P.conversation, 'utf8').trim().split('\n').length <= 12)
   assert.doesNotMatch(fs.readFileSync(P.conversation, 'utf8'), /7305/)
 })
+
+test('ID numbers written in Devanagari or Gurmukhi digits, or with dots, are hidden too', async () => {
+  const { redact, HIDDEN } = await import('../src/assistant/redact.js')
+  assert.equal(redact('आधार १२३४ ५६७८ ९०१२ है'), `आधार ${HIDDEN} है`)
+  assert.equal(redact('੧੨੩੪੫੬੭੮੯੦੧੨'), HIDDEN)
+  assert.equal(redact('card 4111.1111.1111.1111 ok'), `card ${HIDDEN} ok`)
+  assert.equal(redact('phone ९८७६५४३२१० ok'), 'phone ९८७६५४३२१० ok', 'a 10-digit phone number stays')
+  assert.equal(redact('date 12.12.2026, ₹1,200'), 'date 12.12.2026, ₹1,200')
+})

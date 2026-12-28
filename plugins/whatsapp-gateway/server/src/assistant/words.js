@@ -20,7 +20,17 @@ const RESUME = new Set(['start again', 'resume', 'start answering', 'wapas shuru
 export const isResume = text => RESUME.has(clean(text))
 export const isCheck = text => CHECK.has(clean(text))
 export const isFix = text => FIX.has(clean(text))
-export const isYes = text => YES.has(clean(text))
+// A yes is the whole message, or a message made only of yes words ("haan ab sahi hai, likh do").
+// Any other word ("but", "aur", a name, a number) makes it not a yes.
+const AFFIRM = new Set(['yes', 'ok', 'okay', 'haan', 'han', 'ha', 'haa', 'haanji', 'hanji', 'ji', 'theek', 'thik', 'hai', 'sahi', 'ab', 'bilkul', 'likh', 'likho',
+  'do', 'de', 'bhej', 'bhejo', 'kar', 'karo', 'daal', 'please', 'pls', 'now', 'correct', 'right', 'go', 'ahead', 'write', 'send', 'it', 'chalega', 'perfect', 'done',
+  'हाँ', 'हां', 'जी', 'ठीक', 'है', 'अब', 'सही', 'लिख', 'दो', 'भेज', 'कर', 'ਹਾਂ', 'ਜੀ', 'ਠੀਕ', 'ਹੈ', 'ਹੁਣ', 'ਸਹੀ', 'ਲਿਖ', 'ਦਿਓ', 'ਭੇਜ', '👍', '✅', '👌'])
+export const isYes = text => {
+  const t = clean(text)
+  if (YES.has(t)) return true
+  const words = t.split(' ').filter(Boolean)
+  return words.length > 1 && words.length <= 8 && words.every(w => AFFIRM.has(w)) && words.some(w => YES.has(w) || ['haan', 'ok', 'yes', 'हाँ', 'हां', 'ਹਾਂ', 'theek', 'sahi'].includes(w))
+}
 export const isNo = text => NO.has(clean(text))
 
 export const LINES = Object.freeze({
