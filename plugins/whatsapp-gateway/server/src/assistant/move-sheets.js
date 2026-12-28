@@ -69,10 +69,15 @@ export async function reachOldSheets(plan, drive) {
   const first = inUse.find(t => t.info)?.info || reached[0]
   const tab = first?.tabs?.find(x => x.headers?.some(Boolean))
   let shape = null
+  let gap = null
   if (first && tab && drive.prepare) {
-    try { shape = (await drive.prepare(first, tab.name)).shape } catch (e) {
+    try {
+      const p = await drive.prepare(first, tab.name)
+      shape = p.shape
+      gap = p.gapAt ? { sheet: first.name, tab: tab.name, row: p.gapAt } : null
+    } catch (e) {
       return { ok: false, reached, skipped, why: `I opened ${first.url || first.name} but could not read its tab "${tab.name}" the way a new row needs: ${e.message}` }
     }
   }
-  return { ok: true, reached, skipped, why: null, shape }
+  return { ok: true, reached, skipped, why: null, shape, gap }
 }

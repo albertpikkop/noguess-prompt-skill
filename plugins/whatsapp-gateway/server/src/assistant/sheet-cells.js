@@ -4,6 +4,7 @@
 
 const DAY_MS = 86400000
 const EPOCH = Date.UTC(1899, 11, 30) // day 0 of a Google Sheets date
+const MONEY_NAME = /card|cash|upi|paid|amount|amt|total|price|rate|fee|balance|rs\b|₹/i
 const ID_NAME = /phone|mobile|whats ?app|\bid\b|\bno\.?$|number|pin|gst|pan|aadh?aar|account|card|invoice|bill|order/i
 const LOOK_BACK = 3 // the last filled cells of a column that decide its kind
 
@@ -42,7 +43,10 @@ const DATE_COL = /date|dated|\bday\b|\bdob\b|birth|tarikh|tareekh|\bdin\b/i
 export function withYear(column, value, now = new Date()) {
   const m = String(value ?? '').trim().match(/^(\d{1,2})([-/.])(\d{1,2})$/)
   if (!m || !DATE_COL.test(String(column ?? '')) || Number(m[3]) > 12 || Number(m[1]) > 31) return value
-  return `${m[1]}${m[2]}${m[3]}${m[2]}${now.getFullYear()}`
+  // The year that puts the date nearest to today ("31/12" typed on 2 January is last year's).
+  const y = now.getFullYear()
+  const year = [y - 1, y, y + 1].reduce((best, c) => (Math.abs(new Date(c, Number(m[3]) - 1, Number(m[1])) - now) < Math.abs(new Date(best, Number(m[3]) - 1, Number(m[1])) - now) ? c : best), y)
+  return `${m[1]}${m[2]}${m[3]}${m[2]}${year}`
 }
 
 // A column's kind from its last filled cells: 'date' (with its format), 'number', 'text', or
@@ -85,7 +89,8 @@ function guessCell(s, header, asText) {
   const serial = clearDate(s)
   if (serial != null) return { cell: { userEnteredValue: { numberValue: serial }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: datePattern(s) } } }, want: { kind: 'number', value: serial } }
   const n = cleanNumber(s)
-  if (n != null && !ID_NAME.test(String(header ?? '')) && s.replace(/\D/g, '').length < 10) return { cell: { userEnteredValue: { numberValue: n } }, want: { kind: 'number', value: n } }
+  const money = MONEY_NAME.test(String(header ?? '')) && !/no\.?$|number|\bid\b/i.test(String(header ?? ''))
+  if (n != null && (money || !ID_NAME.test(String(header ?? ''))) && s.replace(/\D/g, '').length < 10) return { cell: { userEnteredValue: { numberValue: n } }, want: { kind: 'number', value: n } }
   return asText
 }
 
@@ -117,3 +122,6 @@ export function sameCell(got, want, asked) {
   if (want.kind === 'number') return got.kind === 'number' && Math.abs(got.value - want.value) < 1e-9
   return (got.kind === 'text' ? got.value : got.text).trim() === String(want.value).trim()
 }
+
+// Said before the yes and in the move report when new rows will go under something far below.
+export const gapLine = row => `There is something in row ${row} far below your list, so new rows go under it. Clear that cell if you want rows right under the list.`

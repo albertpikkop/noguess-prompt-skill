@@ -82,7 +82,7 @@ export function drivePrompt(task) {
     )
   } else if (task.op === 'prepare') {
     lines.push(
-      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" for exactly the range ${task.headerRange}, and once more for exactly the range ${task.columnRange}, each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat. Nothing else.`,
+      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" for exactly the range ${task.headerRange}, and once more for exactly the range ${task.columnRange}${task.belowRange ? `, and once more for exactly the range ${task.belowRange}` : ''}, each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat. Nothing else.`,
     )
   } else if (task.op === 'write') {
     lines.push(
@@ -127,6 +127,16 @@ function walk(x, visit, depth = 0) {
   if (depth > 12 || x == null || typeof x !== 'object') return
   visit(x)
   for (const v of Array.isArray(x) ? x : Object.values(x)) walk(v, visit, depth + 1)
+}
+
+// The tab's row count from a spreadsheet metadata result, when it says.
+export function rowCountFrom(data, tab) {
+  let n = null
+  walk(data, o => {
+    const p = o.properties && typeof o.properties === 'object' ? o.properties : o
+    if (n == null && p.title === tab && Number.isInteger(p.gridProperties?.rowCount)) n = p.gridProperties.rowCount
+  })
+  return n
 }
 
 // The tab's numeric id from a spreadsheet metadata result (Google Sheets API shape).
@@ -201,6 +211,20 @@ const rangeIn = args => {
 // 'My Tab'!A1:B2 and My Tab!A1:B2 are the same range.
 const normRange = r => String(r ?? '').trim().replace(/^'((?:[^']|'')*)'!/, (m, t) => `${t.replace(/''/g, "'")}!`).replace(/!\s*(\S+)$/, (m, a) => `!${a.toUpperCase()}`)
 const sameRange = (a, b) => normRange(a) === normRange(b)
+const filledRow = r => (r || []).some(c => c && c.kind !== 'empty')
+const GAP_ROWS = 5 // this many empty rows above the last filled one: something far below the list
+// The first row after a long empty stretch near the end (a total under the list), or null.
+function gapIn(tail, lastRow) {
+  let blank = 0
+  for (let i = tail.length - 1; i >= 0; i--) {
+    if (filledRow(tail[i])) {
+      const at = lastRow - tail.length + 1 + i + blank + 1
+      if (blank >= GAP_ROWS) return lastRow - at < 3 ? at : null // only a few rows down there
+      blank = 0
+    } else blank++
+  }
+  return null
+}
 // The completed read of exactly this range in exactly this file, or nothing.
 const readOf = (calls, id, range) => calls.find(c => c.tool === CELLS_TOOL && c.status === 'completed' && sameRange(rangeIn(c.arguments), range) && [null, id].includes(idIn(c.arguments)))
 
@@ -283,51 +307,78 @@ export class DriveSheets {
     return { id: s.id, name: s.name, url: s.url, trashed, tabs: (answer.tabs || []).map(t => ({ name: t.name, headers: (t.headers || []).map(h => String(h).trim()) })) }
   }
 
-  // Where each tab's data ends, kept between rows: { "<sheet id>|<tab>": last filled row }.
+  // What is known of each tab, kept between rows: { "<sheet id>|<tab>": { end, rowCount, kinds,
+  // gapAt } }: its last filled row, its size, the kind of each column from the whole read, and a
+  // row far below the list (a total) that new rows go under.
   get endsFile() { return path.join(path.dirname(this.P.sheets), 'sheet-ends.json') }
-  endOf(id, tab) { try { return JSON.parse(fs.readFileSync(this.endsFile, 'utf8'))[`${id}|${tab}`] || null } catch { return null } }
-  keepEnd(id, tab, row) {
-    let all = {}
-    try { all = JSON.parse(fs.readFileSync(this.endsFile, 'utf8')) } catch {}
-    writePrivateFile(this.endsFile, JSON.stringify({ ...all, [`${id}|${tab}`]: row }))
+  allEnds() { try { return JSON.parse(fs.readFileSync(this.endsFile, 'utf8')) || {} } catch { return {} } }
+  endOf(id, tab) { const e = this.allEnds()[`${id}|${tab}`]; return e && typeof e === 'object' && Number.isInteger(e.end) ? e : null }
+  keepEnd(id, tab, info) {
+    const key = `${id}|${tab}`
+    const all = this.allEnds()
+    writePrivateFile(this.endsFile, JSON.stringify({ ...all, [key]: { ...(all[key] && typeof all[key] === 'object' ? all[key] : {}), ...info } }))
   }
+  // The row far below the list that new rows go under, when one was seen.
+  gapOf(id, tab) { return this.endOf(id, tab)?.gapAt || null }
 
-  // One read-only turn: the tab's id, row 1 and the rows from..to, all from the raw results of
-  // this file and these ranges.
-  async look(sheet, tab, from, to) {
+  // One read-only turn: the tab's id and size, row 1 and the rows from..to (and the rows from
+  // belowFrom to the tab's end, when asked), all from the raw results of this file and ranges.
+  async look(sheet, tab, from, to, below = null) {
     const headerRange = `${quoteTab(tab)}!A1:${A1(MAX_COLS)}1`
     const columnRange = `${quoteTab(tab)}!A${from}:${A1(MAX_COLS)}${to}`
-    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange }, [META_TOOL, CELLS_TOOL])
+    const belowRange = below ? `${quoteTab(tab)}!A${below.from}:${A1(MAX_COLS)}${below.to}` : undefined
+    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange, belowRange }, [META_TOOL, CELLS_TOOL])
     const meta = got.calls.find(c => c.tool === META_TOOL && c.status === 'completed' && [null, sheet.id].includes(idIn(c.arguments)))
     const head = readOf(got.calls, sheet.id, headerRange)
     const body = readOf(got.calls, sheet.id, columnRange)
+    const under = belowRange ? readOf(got.calls, sheet.id, belowRange) : null
     const sheetId = meta ? tabIdFrom(resultData(meta.result), tab) : null
     const headers = head ? rowsFrom(resultData(head.result))?.[0] : null
     const rows = body ? cellRowsFrom(resultData(body.result)) : null
-    if (sheetId == null || !headers?.length || !rows) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
-    return { sheetId, headers, rows }
+    const belowRows = under ? cellRowsFrom(resultData(under.result)) : null
+    if (sheetId == null || !headers?.length || !rows || (belowRange && !belowRows)) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
+    return { sheetId, headers, rows, belowRows, rowCount: meta ? rowCountFrom(resultData(meta.result), tab) : null }
   }
 
   // Read only: the tab's id, its column names, where its data ends (any column) and the kind each
   // column holds. The first time a tab is read whole, in blocks (the move does this); after that
-  // only a window around the end kept from last time, moving on while the window is full. The
-  // move runs this too, so a connector that answers in another shape stops the move, not a row.
+  // only a window around the end kept from last time, moving on while the window is full. Then
+  // everything below that end is read once more, because Google appends after the last filled
+  // cell anywhere in the tab (a total far below the list). The move runs this too, so a connector
+  // that answers in another shape stops the move, not a row.
   async prepare(sheet, tab) {
     const known = this.endOf(sheet.id, tab)
     const got = (known && await this.fromWindow(sheet, tab, known)) || await this.whole(sheet, tab)
-    const { sheetId, headers, lastRow, tail } = got
-    const kinds = headers.map((h, i) => columnKind(tail.map(r => r[i]).filter(Boolean)))
+    const { sheetId, headers, lastRow, tail, gapAt, rowCount } = got
+    const kept = known?.kinds || []
+    const found = headers.map((h, i) => columnKind(tail.map(r => r[i]).filter(Boolean)))
+    // A column with nothing in view keeps the kind the whole read found for it.
+    const kinds = got.whole ? found : found.map((k, i) => (k.kind === 'empty' && kept[i] ? kept[i] : k))
     const cells = tail.flat().filter(c => c && c.kind !== 'empty')
     const shape = !cells.length ? 'empty' : cells.some(c => c.kind === 'number' || c.kind === 'text') ? 'typed' : 'plain'
-    this.keepEnd(sheet.id, tab, lastRow)
-    return { sheetId, headers, lastRow, kinds, shape } // lastRow: the last row with anything in it
+    this.keepEnd(sheet.id, tab, { end: lastRow, rowCount, gapAt, ...(got.whole ? { kinds } : {}) })
+    return { sheetId, headers, lastRow, kinds, shape, gapAt } // lastRow: the last row with anything in it
+  }
+
+  // The end seen, then the rows below it: anything there is where Google will really append.
+  settle({ sheetId, headers, end, tail, belowFrom, belowRows, rowCount, whole }) {
+    const firstFilled = (belowRows || []).findIndex(filledRow)
+    if (firstFilled < 0) return { sheetId, headers, lastRow: end, tail, gapAt: gapIn(tail, end), rowCount, whole }
+    return { sheetId, headers, lastRow: belowFrom - 1 + belowRows.length, tail: [...tail, ...belowRows].slice(-AFTER), gapAt: belowFrom + firstFilled, rowCount, whole }
   }
 
   async whole(sheet, tab) {
     let prev = []
     for (let b = 0, from = 2; b < MAX_BLOCKS; b++, from += BLOCK) {
-      const { sheetId, headers, rows } = await this.look(sheet, tab, from, from + BLOCK - 1)
-      if (rows.length < BLOCK) return { sheetId, headers, lastRow: from - 1 + rows.length, tail: [...prev, ...rows].slice(-AFTER) }
+      const { sheetId, headers, rows, rowCount } = await this.look(sheet, tab, from, from + BLOCK - 1)
+      if (rows.length < BLOCK) {
+        const end = from - 1 + rows.length
+        const tail = [...prev, ...rows].slice(-AFTER)
+        const size = rowCount || from + BLOCK * MAX_BLOCKS
+        if (end + 1 > size) return { sheetId, headers, lastRow: end, tail, gapAt: null, rowCount, whole: true }
+        const under = await this.look(sheet, tab, end + 1, size)
+        return this.settle({ sheetId, headers, end, tail, belowFrom: end + 1, belowRows: under.rows, rowCount, whole: true })
+      }
       prev = rows.slice(-AFTER)
     }
     throw new Error(`the tab "${tab}" has more than ${BLOCK * MAX_BLOCKS} rows, more than I read; nothing was written`)
@@ -335,14 +386,16 @@ export class DriveSheets {
 
   // null when the kept end is no longer the end (rows were removed): then the tab is read whole.
   async fromWindow(sheet, tab, known) {
-    let from = Math.max(2, known - BEFORE)
+    let from = Math.max(2, known.end - BEFORE)
     let tail = []
     for (let w = 0; w < MAX_WINDOWS; w++) {
-      const to = (w === 0 ? known : from - 1) + AFTER
-      const { sheetId, headers, rows } = await this.look(sheet, tab, from, to)
-      if (w === 0 && known > 1 && rows.length < known - from + 1) return null
+      const to = (w === 0 ? known.end : from - 1) + AFTER
+      const size = known.rowCount || to + BLOCK * MAX_BLOCKS
+      const below = to + 1 <= size ? { from: to + 1, to: size } : null
+      const { sheetId, headers, rows, belowRows, rowCount } = await this.look(sheet, tab, from, to, below)
+      if (w === 0 && known.end > 1 && rows.length < known.end - from + 1) return null
       tail = [...tail, ...rows].slice(-AFTER)
-      if (rows.length < to - from + 1) return { sheetId, headers, lastRow: from - 1 + rows.length, tail }
+      if (rows.length < to - from + 1) return this.settle({ sheetId, headers, end: from - 1 + rows.length, tail, belowFrom: to + 1, belowRows: belowRows || [], rowCount, whole: false })
       from = to + 1
     }
     return null
@@ -374,7 +427,7 @@ export class DriveSheets {
     if (at < 0) throw notConfirmed('the new row does not read back as written')
     const shown = rows[at]
     const row = lastRow + 1 + at
-    this.keepEnd(sheet.id, tab, row)
+    this.keepEnd(sheet.id, tab, { end: row })
     // checked: every cell read back by value and kind, so "28-12-2026" for 28/12/2026 is right.
     return { row, checked: true, readBack: Object.fromEntries(headers.slice(0, expected.length).map((h, i) => [String(h).trim(), shown[i]?.text ?? ''])) }
   }

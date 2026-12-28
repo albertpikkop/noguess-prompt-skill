@@ -8,7 +8,7 @@ import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
 import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
-import { withYear } from './sheet-cells.js'
+import { withYear, gapLine } from './sheet-cells.js'
 
 const READ_LIMIT = 200
 import { SCRIPT_URL } from './sheets.js'
@@ -294,7 +294,9 @@ export class Assistant {
     if (blocked.length) return `I could not read ${[...new Set(blocked.map(v => v.column))].join(', ')} for sure, so nothing is ready to write. Please type ${blocked.length > 1 ? 'them' : 'it'} and I will show the row again.`
     const check = [...new Set(rows.flatMap(r => r.values.filter(doubtful).map(v => `${v.column} "${v.value}"`)))]
     this.setPending({ kind: 'sheet', rows: rows.map(r => ({ sheet: r.sheet, tab: r.tab, values: r.values })) })
-    return sheetAsk(rows.map(r => ({ sheet: r.sheet.name, tab: r.tab, values: r.values })), check)
+    const gaps = rows.map(r => this.sheets.gapOf?.(r.sheet, r.tab)).filter(Boolean)
+    const ask = sheetAsk(rows.map(r => ({ sheet: r.sheet.name, tab: r.tab, values: r.values })), check)
+    return gaps.length ? `${ask}\n${gapLine(gaps[0])}` : ask
   }
 
   // The chat is looked up now, so the read-back names exactly who would get it.

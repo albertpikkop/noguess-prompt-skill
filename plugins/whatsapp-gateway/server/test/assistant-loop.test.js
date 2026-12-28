@@ -12,6 +12,7 @@ import { Assistant, isYes, isNo } from '../src/assistant/assistant.js'
 import { failed, LINES } from '../src/assistant/words.js'
 import { assistantPaths, ensureFolders, SETTINGS_DEFAULTS } from '../src/assistant/home.js'
 import { Memory } from '../src/assistant/memory.js'
+import { withYear } from '../src/assistant/sheet-cells.js'
 
 const T0 = 1765200000 // seconds
 
@@ -188,14 +189,15 @@ test('a sheet write names the sheet and tab, waits for yes, writes exactly those
 
 test('a date without a year gets this year before the yes; a checked row the sheet shows its own way is Done', async () => {
   const sheets = fakeSheets()
-  sheets.tabsHeaders = null
+  sheets.gapOf = () => 40
   sheets.append = async (sh, tab, values) => { sheets.rows.push({ values }); return { row: 15, checked: true, readBack: { Name: 'Meera Testwala', DOB: '14-03-2026' } } }
   const card = { ...CARD, values: [{ column: 'Name', value: 'Meera Testwala' }, { column: 'DOB', value: '14/03' }] }
   const s = await setup({ sheets, brain: { answer: async () => answer('ok', { sheetWrite: card }) } })
   await s.a.tick()
   ownerSays(s.gw, 'Y1', 'add Meera', T0 + 50)
   await s.a.tick()
-  assert.match(textsToMe(s.sock).at(-1), new RegExp(`DOB = 14/03/${new Date(s.clock.now).getFullYear()}`))
+  assert.match(textsToMe(s.sock).at(-1), new RegExp(`DOB = ${withYear('DOB', '14/03', new Date(s.clock.now))}`))
+  assert.match(textsToMe(s.sock).at(-1), /There is something in row 40 far below your list, so new rows go under it\. Clear that cell/)
   ownerSays(s.gw, 'Y2', 'yes', T0 + 60)
   s.clock.now = (T0 + 70) * 1000
   await s.a.tick()

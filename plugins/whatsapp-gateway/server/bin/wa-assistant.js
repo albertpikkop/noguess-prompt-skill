@@ -17,6 +17,7 @@ import { launchFor } from '../src/assistant/codex.js'
 import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents, movedAgentDirs } from '../src/assistant/upgrade.js'
 import { loadState, saveState } from '../src/assistant/state.js'
 import { reachOldSheets } from '../src/assistant/move-sheets.js'
+import { gapLine } from '../src/assistant/sheet-cells.js'
 
 const [major] = process.versions.node.split('.').map(Number)
 if (major < 20) { console.error(`Node.js 20 or newer is needed (this is ${process.version}).`); process.exit(1) }
@@ -166,6 +167,7 @@ async function upgrade() {
     return
   }
   for (const s of sheetsOk.skipped) console.log(`Not used: ${s.link} (${s.why}).`)
+  if (sheetsOk.gap) console.log(`"${sheetsOk.gap.sheet}" › ${sheetsOk.gap.tab}: ${gapLine(sheetsOk.gap.row)}`)
   if (sheetsOk.shape === 'typed') console.log('Google Drive in Codex gives each cell with its kind: new amounts and dates go in as numbers and dates, like the rows above them.')
   if (sheetsOk.shape === 'plain') console.log('Google Drive in Codex gives cells as plain text only: a clean amount goes in as a number and a clear date as a date; anything else as text.')
   for (const sh of sheetsOk.reached) parts.sheets.addDrive(sh)

@@ -128,6 +128,12 @@ export class Sheets {
   }
 
   // A sheet reached through Google Drive in Codex, kept with the others (no script address).
+  // A row far below the list that new rows go under (Google Drive sheets only), or null.
+  gapOf(sheet, tab) {
+    const full = this.list().find(s => s.id === sheet?.id)
+    return full?.via === 'drive' && this.drive?.gapOf ? this.drive.gapOf(full.id, tab) : null
+  }
+
   addDrive(sheet) {
     const d = this.data()
     const kept = { name: sheet.name, url: sheet.url, id: sheet.id, tabs: sheet.tabs || [], via: 'drive' }
