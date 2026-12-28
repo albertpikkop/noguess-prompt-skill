@@ -158,6 +158,12 @@ test('the move: a trashed or deleted sheet is skipped and named; it stops only w
   assert.equal(r2.ok, false)
   assert.match(r2.why, /the sheet it used last.*signed out/)
   assert.equal((await reachOldSheets(plan, by(id => (id === 'SHEETOLD' ? down : good)))).ok, true, 'an old sheet failing for another reason is skipped')
+  // The sheet used last "not found" (Codex signed in to another Google account): nothing moves.
+  const notFound = { ok: false, error: 'not_found', detail: null, sheet: null, tabs: null, tools: null }
+  const r5 = await reachOldSheets(plan, by(id => (id === 'SHEETORDERS' ? notFound : good)))
+  assert.equal(r5.ok, false)
+  assert.match(r5.why, /the sheet it used last.*not found/)
+  assert.equal((await reachOldSheets(plan, by(id => (id === 'SHEETOLD' ? notFound : good)))).ok, true, 'an older sheet not found is skipped')
   const r4 = await reachOldSheets(plan, by(() => trashedOld))
   assert.match(r4.why, /none of its sheets opens/)
   const elsewhere = await reachOldSheets([{ ...plan[0], found: { sheets: [{ link: NOW, tabs: [] }] } }], by(() => ({ ...good, sheet: { id: 'OTHER', name: 'x', url: 'u', trashed: false } })))
