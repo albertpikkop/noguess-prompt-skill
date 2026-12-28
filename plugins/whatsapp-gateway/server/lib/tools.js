@@ -1,5 +1,5 @@
 // The tools, as the MCP server lists them. Each maps to one method of the local service.
-const chat = { type: 'string', description: 'The chat: a phone number with country code (e.g. +15550100), a chat or group name as shown in list_chats, or an id ending in @s.whatsapp.net, @lid or @g.us.' }
+const chat = { type: 'string', description: 'The chat: "me" for the owner\'s own chat ("Message yourself"), a phone number with country code (e.g. +15550100), a chat or group name as shown in list_chats, or an id ending in @s.whatsapp.net, @lid or @g.us.' }
 
 export const TOOLS = [
   {

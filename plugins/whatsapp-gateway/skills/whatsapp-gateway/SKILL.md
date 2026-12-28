@@ -106,10 +106,21 @@ them outside the sandbox.
    Windows `& "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd"`). Check `version`, that
    `sending.dailyLimit` is `"none"` or the owner's own number, and that `sending.enabled` and
    `linked` are as before. Service not running afterwards? Call `whatsapp_status`.
-3. In the owner's own folders in `~/.whatsapp-gateway` (not `app`, `auth`, `bin`, `launcher`,
-   `logs`, `media`, `src`, `tmp`), find a copied daily limit (a `40` next to cap, limit,
-   `dailyCap` or `sentToday`, or code that stops after a number of sends). Change it to no limit,
-   and show the owner each change (file, before, after).
+3. The owner's own agent (a folder in `~/.whatsapp-gateway` other than `app`, `auth`, `bin`,
+   `launcher`, `logs`, `media`, `src`, `tmp`), in this order. Never edit `auth/`, `store.db` or
+   `config.json`.
+   1. Copy the whole folder to `~/.whatsapp-gateway-backups/<folder>-<date and time>` first, and
+      tell the owner where. Edit nothing before the copy exists.
+   2. Make it skip every message with `sentByAgent: true` when it picks what to answer (add this
+      if it picks the owner's messages by `from == "me"` alone), and keep every check it has
+      against answering itself. Test it without sending anything: on a sample self-chat ending
+      with its own `sentByAgent` answer it must pick nothing; with an owner message after that,
+      only that one.
+   3. Only when that test passes, remove a copied daily limit (a `40` next to cap, limit,
+      `dailyCap` or `sentToday`, or a stop after a number of sends a day). Never remove a guard
+      against answering itself or replying in a loop; if unsure, leave it and tell the owner. If
+      step 2 failed, leave the limit too and say why.
+   4. Show the owner each change (file, before, after) and where the copy is.
 4. Tell the owner in two plain lines what changed and that sending and the link are as before.
 
 ## When something is off

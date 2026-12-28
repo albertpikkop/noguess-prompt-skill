@@ -13,7 +13,10 @@ blocked by `allowedChats`. The gateway knows that chat from the linked account i
 id and its `@lid` id); a chat that only looks like it is treated as anyone else's, and so is
 every chat when the account's ids are not known. `whatsapp_status` lists the ids under
 `sending.selfChat`; a send there returns `selfChat: true`. Messages sent through the gateway now
-read back with `sentByAgent: true`, and the skill tells the agent never to answer those. The
+read back with `sentByAgent: true`, and the skill tells the agent never to answer those (a mark,
+not a lock: an agent must skip them itself). `chat: "me"` (or "myself") always means the owner's
+own chat, never a contact whose name contains those letters, and is refused while the own
+identity is unknown. The
 gateway itself has no auto-reply loop; the agent reads the chat when it is asked to.
 
 Existing installs: older versions wrote `"dailyCap": 40` into `config.json`. On the first
@@ -29,8 +32,10 @@ Codex updates it by itself. The owner tells Codex `Update my WhatsApp skill from
 https://github.com/albertpikkop/noguess-prompt-skill`; the update steps sit at the top of the
 repo README and in the skill. Codex runs the line that installed it (the kit line when the skill
 copy holds the kit marker, else the gateway line), restarts the service, checks `version` and
-`sending.dailyLimit`, looks in the owner's own folders in `~/.whatsapp-gateway` for a copied
-limit of 40 and shows each change, then says what changed in two lines. The update deletes,
+`sending.dailyLimit`, then works on the owner's own agent in this order: copies its folder to
+`~/.whatsapp-gateway-backups`, makes it skip `sentByAgent` messages and tests that without
+sending, and only then removes a copied limit of 40 (never a guard against answering itself),
+showing each change; then it says what changed in two lines. The update deletes,
 moves or overwrites nothing it did not install there (the owner's own agent folder, `auth/`, so
 no new QR, `store.db`, `media/`), and never switches sending on or off. `status` now carries
 the service `version`, and `sending.dailyLimit` ("none" or the number) next to the numeric
@@ -43,7 +48,9 @@ Windows PowerShell 5.1 with output redirected, and judge them by exit code. A fa
 `git pull --ff-only` stops with a plain message before anything is installed, and local edits
 are kept (`install.sh` too). A user with no Path variable of their own no longer crashes the
 installer. When the migration lifts a stored 40, the install says so in one line, the kit
-installers included. CI runs an update over a running 0.1.0 install, with a BOM config and no
+installers included. On Windows the service is started so that it holds none of the installer's
+handles, so the install command returns while the service runs on (before, a caller reading the
+installer's output through a pipe, as Codex does, waited for ever). CI runs an update over a running 0.1.0 install, with a BOM config and no
 user Path, under Windows PowerShell 5.1 and PowerShell 7 with output redirected.
 
 Unchanged for chats with other people: sending is off until the owner switches it on, the

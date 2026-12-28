@@ -370,3 +370,33 @@ test('the real service starts from a config.json with a BOM and an old 40, and r
     await new Promise(r => { child.on('exit', r); setTimeout(() => { child.kill(); r() }, 3000) })
   }
 })
+
+test('chat "me" means only the owner\'s own chat, never a contact whose name contains "me"', async () => {
+  const { gw, sock, store } = await openGateway({ config: makeConfig(ON) })
+  seedHistory(gw)
+  store.upsertContact({ jid: '15550100009@s.whatsapp.net', name: 'Carmen' })
+  store.upsertChat({ jid: '15550100009@s.whatsapp.net', name: 'Carmen', is_group: false })
+  store.upsertChat({ jid: '15550100010@s.whatsapp.net', name: 'Me', is_group: false })
+  for (const word of ['me', 'Me', ' ME ', 'myself']) {
+    const t = gw.resolveChat(word)
+    assert.equal(t.jid, ME, word)
+    assert.equal(t.self, true, word)
+  }
+  const r = await gw.sendText({ chat: 'me', text: 'to myself' })
+  assert.equal(r.chat, ME)
+  assert.equal(r.selfChat, true)
+  assert.equal(sock().sent.at(-1).jid, ME)
+  // reading works the same way
+  assert.equal((await gw.readMessages({ chat: 'me' })).chat.selfChat, true)
+  // a real name still finds the contact
+  assert.equal(gw.resolveChat('Carmen').jid, '15550100009@s.whatsapp.net')
+})
+
+test('chat "me" is refused when the owner\'s own identity is not known, and nothing is sent', async () => {
+  const { gw, sock, store } = await openGateway({ config: makeConfig(ON) })
+  store.upsertChat({ jid: '15550100009@s.whatsapp.net', name: 'Carmen', is_group: false })
+  sock().user = null
+  assert.throws(() => gw.resolveChat('me'), /own chat is not known/)
+  await assert.rejects(gw.sendText({ chat: 'me', text: 'x' }), /own chat is not known/)
+  assert.equal(sock().sent.length, 0)
+})

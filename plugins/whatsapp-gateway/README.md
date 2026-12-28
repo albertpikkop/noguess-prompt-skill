@@ -152,8 +152,10 @@ With sending on, every send to **another person or a group**:
 its answers go at once, with no pause, no "typing...", and are never counted against a cap you
 set, nor blocked by `allowedChats`. Sending still has to be on. The gateway knows your own chat
 from the linked account itself (your number and your `@lid` id); a chat that only looks like it
-is treated as anyone else's. Messages the agent sent are marked `sentByAgent` when it reads the
-chat, so it never answers its own messages.
+is treated as anyone else's. Messages sent through the gateway read back marked `sentByAgent`,
+so an agent can tell its own answers from yours. That is a mark, not a lock: an agent that answers
+in this chat must skip those messages itself, or it would answer its own replies. `"me"` as the
+chat always means your own chat, never a contact whose name contains those letters.
 
 **Updating from an older version.** Older versions wrote `"dailyCap": 40` into your
 `config.json`. The first install or start of this version changes a stored `40` to `0` once,

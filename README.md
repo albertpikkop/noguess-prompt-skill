@@ -95,11 +95,24 @@ Codex CLI: "Yes, proceed").
    Check: `version` is `0.2.0` or later; `sending.dailyLimit` is `"none"` (or a number the owner
    set themselves); `sending.enabled` is what it was before; `linked` is still `true`. If the
    service stopped when the command ended, call the `whatsapp_status` tool: it starts the service.
-3. **The owner's own agent.** Look in the folders in `~/.whatsapp-gateway` that the gateway did
-   not install (anything except `app`, `auth`, `bin`, `launcher`, `logs`, `media`, `src`, `tmp`)
-   for a copied daily limit: a `40` next to cap, limit, `dailyCap` or `sentToday`, or code that
-   stops answering after a number of sends. Change it to no limit, keep everything else, and show
-   the owner each change (file, before, after). Do not edit `auth/`, `store.db` or `config.json`.
+3. **The owner's own agent, in this order.** It lives in a folder in `~/.whatsapp-gateway` that
+   the gateway did not install (anything except `app`, `auth`, `bin`, `launcher`, `logs`,
+   `media`, `src`, `tmp`). Never edit `auth/`, `store.db` or `config.json`.
+   1. **Copy it first.** Copy that whole folder to `~/.whatsapp-gateway-backups/<folder>-<date and
+      time>` (Windows: `$HOME\.whatsapp-gateway-backups\...`) and tell the owner where the copy is.
+      Edit nothing before the copy exists.
+   2. **Make it skip its own messages.** Find where it picks the messages to answer. It must skip
+      every message with `sentByAgent: true`. If it picks the owner's messages by `from == "me"`
+      alone, add that skip. Keep every check it already has against answering itself (for
+      example, remembered ids of what it sent). Test it without sending anything: run that part
+      on a sample self-chat whose last message is its own answer marked `sentByAgent: true`; it
+      must pick nothing. Then add an owner message after it; it must pick only that one.
+   3. **Only when that test passes, remove the copied daily limit:** a `40` next to cap, limit,
+      `dailyCap` or `sentToday`, or a check that stops answering after a number of sends a day.
+      Never remove a check that stops it answering itself or replying in a loop. Not sure which
+      kind a check is? Leave it and tell the owner. If step 2 could not be done or its test
+      failed, leave the limit in place too and tell the owner why.
+   4. Show the owner each change (file, before, after) and where the copy is.
 4. **Tell the owner in two plain lines** what changed (no daily limit; in their own chat the
    agent answers at once) and that sending and the link are as they left them.
 

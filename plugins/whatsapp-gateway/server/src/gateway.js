@@ -22,6 +22,10 @@ function toMs(ts) {
   return Number.isFinite(n) ? n * 1000 : 0
 }
 
+// Words that always mean the owner's own chat ("Message yourself"); "me" is also how messages
+// from the owner are labelled.
+const SELF_WORDS = new Set(['me', 'myself'])
+
 // dailyCap 0 (the default) means no daily cap; dailyLimit says so in words, so 0 is never read
 // as "none left". dailyCap stays a number for any script that reads it.
 function capLabel(cap) { return Number(cap) > 0 ? Number(cap) : 'none' }
@@ -429,6 +433,13 @@ export class Gateway extends EventEmitter {
   resolveChat(input) {
     const s = String(input || '').trim()
     if (!s) throw new Error('Say which chat: a phone number with country code, a group or chat name, or an id.')
+    // "me" (the label the gateway gives the owner) is the owner's own chat and nothing else: never a
+    // contact whose name only contains those letters. Refused when the own identity is not known.
+    if (SELF_WORDS.has(s.toLowerCase())) {
+      const [own] = this.selfIds()
+      if (!own) throw new Error('The owner\'s own chat is not known yet: WhatsApp is not connected. Check whatsapp_status, then try again.')
+      return this.describe(own)
+    }
     if (s.includes('@')) {
       const jid = this.b.jidNormalizedUser(s)
       return this.describe(jid)

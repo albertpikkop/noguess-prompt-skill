@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { paths as getPaths, ensurePrivateDir } from './paths.js'
@@ -135,6 +135,42 @@ export async function healthy(info) {
   try { const r = await request(info, 'GET', '/health', null, 3000); return r.status === 200 && r.body.ok } catch { return false }
 }
 
+// How to start the service so that it outlives the command that started it and holds none of
+// that command's handles. On Windows a child started by Node inherits every inheritable handle
+// of its parent, including the output pipe of whatever ran the installer (Codex reads it to the
+// end), so a service started directly would keep that pipe open and the caller would wait for
+// ever. There it is started through ShellExecute (Start-Process without -NoNewWindow, -Wait or
+// redirection), which passes on no handles; paths travel in the environment, and the service
+// writes its own startup errors to outLog (WA_GATEWAY_OUT_LOG).
+export function serviceLaunch({ platform = process.platform, node = process.execPath, script, outLog, env = process.env }) {
+  if (platform === 'win32') {
+    const ps = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const cmd = "$p = Start-Process -FilePath $env:WA_GW_NODE -ArgumentList ('\"' + $env:WA_GW_SCRIPT + '\"') -WindowStyle Hidden -PassThru; [Console]::Out.Write($p.Id)"
+    return {
+      command: ps,
+      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd],
+      options: { env: { ...env, WA_GW_NODE: node, WA_GW_SCRIPT: script, WA_GATEWAY_OUT_LOG: outLog }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 60000 },
+    }
+  }
+  return { command: node, args: [script], options: { detached: true, windowsHide: true, env: { ...env } } }
+}
+
+function startDetached({ script, outLog, log }) {
+  const plan = serviceLaunch({ script, outLog })
+  if (process.platform === 'win32') {
+    const r = spawnSync(plan.command, plan.args, plan.options)
+    if (r.status === 0) return
+    log(`Could not start the service through PowerShell (${(r.stderr || r.error?.message || '').trim() || `exit ${r.status}`}); starting it directly.\n`)
+  }
+  const out = fs.openSync(outLog, 'a', 0o600)
+  try {
+    const child = spawn(process.execPath, [script], {
+      detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env },
+    })
+    child.unref()
+  } finally { fs.closeSync(out) }
+}
+
 // Make sure one service is running from the current app folder; start it if not.
 export async function ensureService({ log = s => process.stderr.write(s) } = {}) {
   const app = await ensureApp({ log })
@@ -147,12 +183,7 @@ export async function ensureService({ log = s => process.stderr.write(s) } = {})
     for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
   }
   ensurePrivateDir(P.logs)
-  const out = fs.openSync(path.join(P.logs, 'service.out.log'), 'a', 0o600)
-  const child = spawn(process.execPath, [path.join(app, 'src', 'service.js')], {
-    detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env },
-  })
-  child.unref()
-  fs.closeSync(out)
+  startDetached({ script: path.join(app, 'src', 'service.js'), outLog: path.join(P.logs, 'service.out.log'), log })
   for (let i = 0; i < 150; i++) {
     await sleep(200)
     info = currentService()
