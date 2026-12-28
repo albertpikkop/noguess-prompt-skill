@@ -10,6 +10,7 @@ import { running, codeVersion, startDetached, VOICE_SETUP } from './control.js'
 import { buildAssistant, buildParts } from './wire.js'
 import { runChecks, formatChecks } from './check.js'
 import { repair } from './repair.js'
+import { startUpdates } from '../update/hook.js'
 
 process.umask(0o077)
 const P = assistantPaths()
@@ -59,6 +60,9 @@ const commands = {
   fix: async () => repair({ P, settings: loadSettings(P), rpc, parts: buildParts({ P, settings: loadSettings(P), onSettings }), onSettings, startVoice: () => startDetached(VOICE_SETUP, `${P.logs}/voice-setup.log`, { cwd: P.dir }) }),
 }
 const a = buildAssistant({ P, settings, rpc, log, onSettings, commands })
+// Self-update: once a day while the owner is not chatting, and "update yourself" / "stop updates".
+const updates = startUpdates({ P, log, say: t => a.say(t), busy: () => !!(a.state.inflight || (a.pending && Date.now() - a.pending.at < 30 * 60 * 1000)) })
+commands.text = t => updates.command(t)
 log('daemon-start', { pid: process.pid, version })
 // Voice notes are on by default: fetch what they need in the background when it is missing.
 if (settings.voice.autoSetup && !buildParts({ P, settings, onSettings }).voice.ready().ok) startDetached(VOICE_SETUP, `${P.logs}/voice-setup.log`, { cwd: P.dir })

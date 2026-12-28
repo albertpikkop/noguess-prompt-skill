@@ -1,0 +1,36 @@
+# The self-update for real on Windows, Mac and Linux: an old version installed in a throwaway home
+# with its service and assistant running, then old to new, a broken release going back, a bad
+# signature, no internet halfway, and the computer going off halfway. Releases are signed with a
+# throwaway key and served from 127.0.0.1. Nothing links to WhatsApp and nothing is sent.
+name: wa-gateway-update
+on:
+  pull_request:
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+      - '.github/workflows/wa-gateway-update.yml'
+      - '.github/workflows/wa-gateway-release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+permissions:
+  contents: read
+jobs:
+  update-round:
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: plugins/whatsapp-gateway/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: update round
+        run: node test/update-round.mjs
