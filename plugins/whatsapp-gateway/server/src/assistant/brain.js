@@ -92,7 +92,7 @@ export function parseAnswer(text) {
 
 // Codex itself is not there: the program is gone (ENOENT), or Node runs a launcher whose files an
 // app update took away ("Cannot find module", code MODULE_NOT_FOUND).
-const codexGone = r => (r.code === -1 && /ENOENT/.test(r.stderr)) || /Cannot find module|MODULE_NOT_FOUND/.test(r.stderr || '')
+export const codexGone = r => (r.code === -1 && /ENOENT/.test(r.stderr)) || /Cannot find module|MODULE_NOT_FOUND/.test(r.stderr || '')
 
 function shortWhy(r) {
   const line = String(r.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(s => !codeLine(s) && /error|not|fail|limit|stopped|sign/i.test(s)).at(-1)

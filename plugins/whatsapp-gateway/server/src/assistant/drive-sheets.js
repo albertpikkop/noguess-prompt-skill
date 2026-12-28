@@ -18,7 +18,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ensurePrivateDir, writePrivateFile } from '../../lib/paths.js'
 import { runProgram } from './codex.js'
-import { execArgs, retryStep, DISABLED_FEATURES } from './brain.js'
+import { execArgs, retryStep, DISABLED_FEATURES, codexGone } from './brain.js'
+import { plainWhy } from './words.js'
 import { keyOf, typedCell, columnKind, readCell, sameCell } from './sheet-cells.js'
 
 export const DRIVE_APP = 'connector_5f3c8c41a1e54ad7a76272c89e2554fa'
@@ -283,12 +284,13 @@ export class DriveSheets {
       // A turn that can write is never run again: it may already have written. The read turn just
       // before it has found the flags and model that work. Nor is any turn run again once it has
       // used the connector.
-      if (approve.includes(WRITE_TOOL) || toolCalls(r.stdout).length) return { r, answer }
-      if (r.code === -1 && /ENOENT/.test(r.stderr || '')) {
+      // Codex that never started (its program or its files gone) did nothing: looked for again.
+      if (codexGone(r) && !toolCalls(r.stdout).length) {
         const again = this.brain?.locate?.()
         if (again && again.file !== this.codex.file) { this.codex = again; continue }
         throw new Error('Codex was not found on this computer')
       }
+      if (approve.includes(WRITE_TOOL) || toolCalls(r.stdout).length) return { r, answer }
       const step = retryStep(r, { ...s, model: modelOff ? '' : s.model, codexDroppedFlags: [...(s.codexDroppedFlags || []), 'feature:apps'] })
       if (step?.fail) throw new Error(step.fail)
       if (step?.drop) { this.drop(step.drop); continue }
@@ -311,7 +313,7 @@ export class DriveSheets {
       if (refused) throw new Error(`the Google Drive connector here works differently (Codex did not allow ${refused.tool})`)
       if (answer && !answer.ok && (answer.error === 'trashed' || answer.error === 'not_found')) throw gone(answer.error, PLAIN[answer.error])
       if (answer && !answer.ok) throw new Error(PLAIN[answer.error] ? `${PLAIN[answer.error]}${answer.detail ? ` (${answer.detail})` : ''}` : `the sheet could not be reached (${answer.detail || answer.error || 'no reason given'})`)
-      if (!answer && r.code !== 0) throw new Error(`Codex could not reach the sheet (${String(r.stderr || '').trim().split(/\r?\n/).at(-1) || `exit ${r.code}`})`)
+      if (!answer && r.code !== 0) throw new Error(`Codex could not reach the sheet (${String(r.stderr || '').trim() ? plainWhy(String(r.stderr).trim().split(/\r?\n/).reverse().join('\n')) : `exit ${r.code}`})`)
       const stray = calls.filter(c => !approve.includes(c.tool) && c.status === 'completed')
       if (stray.length) throw Object.assign(new Error(`Codex used ${stray.map(c => c.tool).join(', ')}, which it must not`), { stray: true })
       return { answer, calls }

@@ -246,3 +246,16 @@ test('two writers at once (the assistant saying a line while the updater install
   assert.equal(j.n, 399)
   assert.deepEqual(j.before, { service: true })
 })
+
+test('a stale state lock that cannot be taken away ends in an error, never a hang', () => {
+  const h = setup()
+  saveUpdate(h.U, { told: true })
+  const lock = `${h.U.state}.lock`
+  fs.mkdirSync(path.join(lock, 'inside'), { recursive: true }) // rmSync without recursive refuses it
+  const old = new Date(Date.now() - 60000)
+  fs.utimesSync(lock, old, old)
+  const t = Date.now()
+  assert.throws(() => saveUpdate(h.U, { told: false }), /state\.json\.lock/)
+  assert.ok(Date.now() - t < 15000)
+  fs.rmSync(lock, { recursive: true, force: true })
+})

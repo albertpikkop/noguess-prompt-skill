@@ -51,10 +51,12 @@ function withStateLock(U, fn) {
   const lock = `${U.state}.lock`
   for (let i = 0; ; i++) {
     try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); break } catch (e) {
-      if (!BUSY.has(e.code) || (e.code !== 'EEXIST' && i > 400)) throw e
+      if (!BUSY.has(e.code)) throw e
+      // About 8 s at most, whatever the reason: a lock that cannot be taken is said, never waited on forever.
+      if (i > 1600) throw new Error(`${path.basename(lock)} could not be taken (${e.code}); nothing was changed`)
       let age = 0
       try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { pause(5); continue }
-      if (age > 2000 || i > 400) { dropStateLock(lock); continue }
+      if (age > 2000) dropStateLock(lock)
       pause(5)
     }
   }

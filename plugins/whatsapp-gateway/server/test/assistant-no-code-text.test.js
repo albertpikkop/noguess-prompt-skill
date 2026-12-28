@@ -7,6 +7,7 @@ import { tmpHome } from './helpers.js'
 import { CodexBrain } from '../src/assistant/brain.js'
 import { assistantPaths, ensureFolders, SETTINGS_DEFAULTS } from '../src/assistant/home.js'
 import { failed } from '../src/assistant/words.js'
+import { DriveSheets } from '../src/assistant/drive-sheets.js'
 
 const NODE_GONE = [
   'node:internal/modules/cjs/loader:1228',
@@ -58,4 +59,15 @@ test('a line with words is kept: a sign-in or limit error still gets its own pla
   assert.match(failed('ERROR: 401 Unauthorized'), /signed out/)
   assert.match(failed('stream error: usage limit reached'), /limit/)
   assert.match(failed('Error: something odd happened'), /something odd happened/)
+})
+
+test('Codex files gone during a sheet turn: the plain Codex-missing words, no code text, no path', async () => {
+  const P = ensureFolders(assistantPaths(tmpHome()))
+  const SHEET = { id: 'SHEETX', name: 'Orders', url: 'https://docs.google.com/spreadsheets/d/SHEETX/edit', tabs: [{ name: 'Orders', headers: ['Item'] }], via: 'drive' }
+  for (const brain of [null, { locate: () => null }]) {
+    const d = new DriveSheets({ P, settings: structuredClone(SETTINGS_DEFAULTS), codex: { command: 'node', prefix: ['/old/codex.js'], file: '/old/codex.js' }, run: async () => ({ code: 1, stdout: '', stderr: NODE_GONE }), brain })
+    const e = await d.append(SHEET, 'Orders', { Item: 'Tea' }).then(() => null, x => x)
+    assert.match(e.message, /Codex was not found on this computer/)
+    assert.doesNotMatch(e.message, /Node\.js|Asha|codex\.js|MODULE/)
+  }
 })
