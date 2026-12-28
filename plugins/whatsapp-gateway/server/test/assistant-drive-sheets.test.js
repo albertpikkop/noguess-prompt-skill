@@ -29,7 +29,8 @@ const fromWrite = c => {
   return { formattedValue: /^DATE/.test(f?.type || '') ? fmtDate(u.numberValue) : String(u.numberValue), effectiveValue: { numberValue: u.numberValue }, effectiveFormat: f ? { numberFormat: f } : undefined }
 }
 const textOf = c => c?.formattedValue ?? ''
-const trimRow = r => { const out = [...r]; while (out.length && !textOf(out.at(-1))) out.pop(); return out }
+// A cell with only a format (a column formatted down to row 1000) is kept by Google, like a value.
+const trimRow = r => { const out = [...r]; while (out.length && !textOf(out.at(-1)) && !out.at(-1)?.effectiveFormat) out.pop(); return out }
 function grid(rows, from, to, width) {
   const part = rows.slice(from - 1, to).map(r => trimRow(r.slice(0, width)))
   while (part.length && !part.at(-1).length) part.pop()
@@ -84,6 +85,19 @@ test('the end of the data is found from every column, so an empty column A still
   assert.equal(r.row, 13)
   assert.deepEqual(f.sheet.rows.at(-1), ['', 'Sugar', '55'])
   assert.equal(f.sheet.rows.length, 13, 'written once')
+})
+
+test('a column formatted down to row 1000: the end is the last row with a value, and the row is confirmed', async () => {
+  const formatted = Array.from({ length: 990 }, () => [{}, {}, { effectiveFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } }])
+  const f = fakeDrive({ rows: [['28/12', 'Ravi', '4,250'], ...formatted] })
+  const r = await f.d.append(SHEET, 'Orders', { Date: '29/12', Customer: 'Sunita', Amount: '1,600' })
+  assert.equal(r.row, 3)
+  assert.equal(r.checked, true)
+  assert.deepEqual(f.sheet.rows[2], ['29/12', 'Sunita', '1,600'])
+  // And again, from the kept end.
+  const r2 = await f.d.append(SHEET, 'Orders', { Date: '29/12', Customer: 'Asha', Amount: '300' })
+  assert.equal(r2.row, 4)
+  assert.equal(r2.checked, true)
 })
 
 test('two columns with the same name: nothing written, the name is said', async () => {
