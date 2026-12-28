@@ -156,6 +156,11 @@ await step(`setup: home with spaces and the user name "${USER_NAME}", the earlie
     fs.mkdirSync(path.join(s.W, 'assistant'), { recursive: true })
     fs.writeFileSync(path.join(s.W, 'assistant', 'settings.json'), JSON.stringify({ voice: { autoSetup: false } }))
   }
+  // The install started the real (unlinked) service: it is stopped first, so one service runs.
+  s.gw(['stop'])
+  const left = await waitFor(() => !processesNaming(path.join(s.W, 'app')).length, { timeoutMs: 20000, everyMs: 1000 }) ? [] : processesNaming(path.join(s.W, 'app'))
+  for (const pid of left) killHard(pid)
+  if (left.length) note += `; "wa-gateway stop" left ${left.length} process(es) from the app folder, ended by hand`
   await s.startWhatsApp()
   return `home ${s.home}; installed in ${r.secs.toFixed(0)} s${note}; ffmpeg on the student's PATH: ${s.env.REHEARSAL_FFMPEG_ON_PATH}`
 }, ALL)
