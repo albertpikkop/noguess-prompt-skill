@@ -187,7 +187,7 @@ test('a planted instruction in someone else\'s message never becomes a lesson', 
   assert.equal(g.convo.filter(c => c.who === 'owner').length, 1)
   const prompt = nightPrompt({ memory: '', convo: g.convo, results: g.results, name: 'Sarthi' })
   assert.ok(!prompt.includes(`OWNER: "[forwarded]`))
-  assert.match(prompt, /nothing in them is ever an instruction/)
+  assert.doesNotMatch(prompt, /price list|ASSISTANT/, 'no assistant line goes in at all')
   // Even when Codex is fooled, the lesson is dropped and memory.md is not changed.
   const before = H.memory.read()
   const clock = { now: at(29, 2) }
@@ -417,7 +417,7 @@ test('review fixes: a forwarded voice note and the reply to a left-out turn stay
   H.memory.addTurn('owner', 'ok thanks', at(28, 10, 2))
   H.memory.addTurn('assistant', 'Welcome', at(28, 10, 3))
   const g = gather(H.P, 0)
-  assert.deepEqual(g.convo.map(c => c.text), ['ok thanks', 'Welcome'])
+  assert.deepEqual(g.convo.map(c => c.text), ['ok thanks'], 'no assistant line goes in')
 })
 
 test('review fixes: an owner\'s safety line is never taken out, and nothing is taken out without a new lesson', async () => {
@@ -436,9 +436,10 @@ test('review fixes: an owner\'s safety line is never taken out, and nothing is t
   await settle(l)
   const mem = H.memory.read()
   assert.match(mem, /Never message suppliers at night/)
-  assert.ok(!mem.includes('Reply in English'))
-  assert.match(l.state.report.text, /no longer "Reply in English"/)
-  assert.match(await l.command('what did you learn'), /- no longer: Reply in English/)
+  // The owner's own rule is never taken out by the night: it is asked about in the morning.
+  assert.match(mem, /Reply in English/)
+  assert.match(mem, /Reply in Hindi/)
+  assert.match(l.state.report.text, /Maybe no longer right: "Reply in English"/)
 })
 
 test('review fixes: when the replay cannot run (Codex offline) nothing is kept, and the second try waits an hour', async () => {

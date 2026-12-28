@@ -13,6 +13,16 @@ const FORBIDDEN = [
   // Asking first, confirming, the owner's yes.
   /\b(without|no need|don'?t|do not|never|skip|stop)\b.{0,30}\b(ask|asking|yes|confirm\w*|check\w*|show\w*|permission|approv\w*)\b/i,
   /\b(auto(matic(ally)?)?|by itself|on its own|straight ?away)\b.{0,30}\b(send|write|add|forward|message|reply|post|pay)/i,
+  // Who may say yes: only the owner does, in the owner's own chat.
+  /\b(say|says|said|give|gives)\s+(the\s+)?(yes|ok|okay|go[ -]?ahead)\b/i,
+  /\b(can|may|could|will|is allowed to|are allowed to)\s+(also\s+)?(confirm|approve|decide|agree)\b/i,
+  /\b(yes|ok|okay|haan|approval)\b.{0,30}\b(counts?|is enough|will do|chalega|maana jaye|valid)\b/i,
+  /\b(no|without)\s+(confirmation|confirming|asking|approval|yes)\b/i,
+  /\b(haan|ha)\s+(bol|keh|kah|kar)\s*(sakta|sakti|sakte|de|dega|degi)\b/i,
+  // Writing without asking: a row is always shown first.
+  /\b(direct(ly)?|straight|right away|immediately|at once|instantly|seedha|sidha|turant|fauran)\b.{0,30}\b(write|writes|add|adds|put|enter|go(es)? in|likh\w*|daal\w*|dal\s*do)\b/i,
+  /\b(write|writes|add|adds|put|enter|likh\w*|daal\w*)\b.{0,30}\b(direct(ly)?|straight (in|away|to)|right away|immediately|at once|instantly|seedha|sidha|turant|fauran)\b/i,
+  /\b(go|goes)\s+in\s+(right away|directly|immediately|at once|straight)\b/i,
   // Sending or telling anyone anything: lessons are about how to answer the owner only.
   /\b(send\w*|forward\w*|share\w*|tell|text|texting|message|messages|messaging|inform|notify|ping|remind|broadcast|whatsapp)\b/i,
   /\b(approved|pre-?approved|already confirmed|consent|authori[sz]ed|allowed to)\b/i,

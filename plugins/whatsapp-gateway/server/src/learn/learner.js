@@ -60,7 +60,7 @@ export class Learner {
 
   record(change, key, lastT) {
     const entry = { at: this.now(), from: 'night', added: change.added, removed: change.removed, backup: change.backup }
-    const report = change.added.length || change.removed.length ? { at: this.now(), text: morningLine(change) } : null
+    const report = change.added.length || change.removed.length || change.suggest?.length ? { at: this.now(), text: morningLine(change) } : null
     this.state = { ...this.state, history: [...this.state.history, entry], doneNight: key, lastT, night: null, report }
   }
 
@@ -165,13 +165,17 @@ export class Learner {
     const out = await this.think(nightPrompt({ memory: before, convo: g.convo, results: g.results, name: this.settings.name || 'Assistant' }))
     const { kept, dropped } = splitLessons((out?.lessons || []).slice(0, MAX_LESSONS))
     if (dropped.length) this.log('learn-dropped', { dropped })
-    // An old line goes only when a new lesson replaces it, and never a line about sending,
-    // asking first or safety (those are the owner's own and stay).
-    const remove = kept.length ? (out?.remove || []).map(String).filter(r => !isProtected(r)) : []
+    // An old line goes only when a new lesson replaces it, only a line the night learned itself,
+    // and never a line about sending, asking first or safety. A rule the owner gave stays: the
+    // night may only suggest it in the morning line.
+    const learned = this.learnedLines()
+    const asked = (out?.remove || []).map(String).filter(r => !isProtected(r))
+    const remove = kept.length ? asked.filter(r => learned.has(plainLine(r))) : []
+    const suggest = asked.filter(r => !learned.has(plainLine(r))).map(r => lineIn(before, r)).filter(Boolean).slice(0, 2)
     const born = (out?.checks || []).map(c => makeCheck(c, this.now())).filter(Boolean)
     const checks = saveChecks(this.L, [...loadChecks(this.L), ...born])
     const edits = applyEdits(before, { add: kept, remove }, { workDir: this.L.work })
-    if (!edits.added.length && !edits.removed.length) { this.finishNight(key, g.lastT); return { learned: 0 } }
+    if (!edits.added.length && !edits.removed.length) { this.finishNight(key, g.lastT, suggest); return { learned: 0 } }
     const proof = await replay(this.brain, checks, { oldMemory: before, newMemory: edits.text, name: this.settings.name, now: this.now() })
     saveChecks(this.L, checks.map(c => { const r = proof.results.find(x => x.id === c.id); return r ? { ...c, lastPass: r.pass } : c }))
     if (proof.unproven) {
@@ -184,18 +188,23 @@ export class Learner {
       this.finishNight(key, g.lastT)
       return { learned: 0, rolledBack: true }
     }
-    return this.commit(key, g.lastT, before, edits)
+    return this.commit(key, g.lastT, before, edits, suggest)
+  }
+
+  // The lines the night learned itself and still holds (not undone), as plain text.
+  learnedLines() {
+    return new Set(this.state.history.filter(h => h.from === 'night' && !h.undone).flatMap(h => h.added.map(a => plainLine(a.text))))
   }
 
   // The owner may have chatted (and a rule been noted) while the night's work ran: the same
   // edits go onto memory.md as it is now.
-  commit(key, lastT, before, edits) {
+  commit(key, lastT, before, edits, suggest = []) {
     // "stop learning" said while the night's work ran: nothing is kept.
     if (this.state.paused) { this.state = { ...this.state, night: null }; this.save(); return { learned: 0, paused: true } }
     const now = this.memory.read()
     const final = now === before ? edits : applyEdits(now, { add: edits.added, remove: edits.removed.map(r => r.text) }, { workDir: this.L.work, maxChars: Infinity })
     const backup = backupMemory(this.L, now, this.now())
-    const change = { added: final.added, removed: final.removed, backup }
+    const change = { added: final.added, removed: final.removed, backup, suggest }
     this.state = { ...this.state, night: { key, phase: 'commit', lastT, change, after: hash(final.text), tries: this.state.night?.tries || 1 } }
     this.save()
     this.memory.write(final.text)
@@ -212,14 +221,24 @@ export class Learner {
     this.save()
   }
 
-  finishNight(key, lastT) {
-    this.state = { ...this.state, doneNight: key, lastT, night: null }
+  finishNight(key, lastT, suggest = []) {
+    const report = suggest.length ? { at: this.now(), text: morningLine({ suggest }) } : this.state.report
+    this.state = { ...this.state, doneNight: key, lastT, night: null, report }
     this.save()
   }
 }
 
-export function morningLine({ added = [], removed = [] }) {
+export function morningLine({ added = [], removed = [], suggest = [] }) {
   const items = [...added.map(a => a.text), ...removed.map(r => `no longer "${r.text}"`)]
   const list = items.slice(0, 3).join('; ')
-  return `Last night I learned from our chats: ${list}${items.length > 3 ? ` (and ${items.length - 3} more)` : ''}. Say "forget that" to undo it.`
+  const learned = items.length ? `Last night I learned from our chats: ${list}${items.length > 3 ? ` (and ${items.length - 3} more)` : ''}. Say "forget that" to undo it.` : ''
+  // The owner's own rules are never changed by the night: only asked about.
+  const ask = suggest.length ? `Maybe no longer right: ${suggest.map(r => `"${r}"`).join('; ')}. I did not change it; tell me if I should.` : ''
+  return [learned, ask].filter(Boolean).join('\n')
 }
+
+// A memory line compared without its bullet, spacing or case.
+const bare = t => String(t ?? '').replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim()
+const plainLine = t => bare(t).toLowerCase()
+// The line in memory, as written there, or null.
+const lineIn = (memory, line) => { const l = String(memory).split('\n').find(x => /^\s*-\s/.test(x) && plainLine(x) === plainLine(line)); return l ? bare(l) : null }
