@@ -5,9 +5,10 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { paths as getPaths } from './paths.js'
 import { TOOLS } from './tools.js'
+import { migrateConfig } from './config.js'
 import * as runtime from './runtime.js'
 
-const SERVER_INFO = { name: 'whatsapp-gateway', version: '0.1.0' }
+const SERVER_INFO = { name: 'whatsapp-gateway', version: '0.2.0' }
 const LATEST = '2025-06-18'
 
 export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => process.stderr.write(s) }), write, warm, ready = () => true,
@@ -52,7 +53,7 @@ export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => proce
     switch (method) {
       case 'initialize':
         reply({ protocolVersion: params?.protocolVersion || LATEST, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO,
-          instructions: 'WhatsApp on the owner\'s own number. Read freely; send only what the owner asked for, and only after the owner has switched sending on. Show the link notice to the owner before any QR.' })
+          instructions: 'WhatsApp on the owner\'s own number. Read freely. Sending works only after the owner has switched it on. In the owner\'s own chat ("Message yourself") answer freely; never answer a message marked sentByAgent. To anyone else send only what the owner asked for. Show the link notice to the owner before any QR.' })
         warm?.()
         return
       case 'notifications/initialized':
@@ -76,6 +77,9 @@ export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => proce
 
 export function runStdio() {
   const write = obj => process.stdout.write(JSON.stringify(obj) + '\n')
+  // An update reaches an existing config.json as soon as the agent starts: the old default cap of
+  // 40 becomes none, once. A running service reads the file again within a second.
+  try { migrateConfig(getPaths().config) } catch (e) { process.stderr.write(`gateway config: ${e.message}\n`) }
   // Once installed and linked, start the service as soon as an agent connects, so messages keep
   // arriving. Before that, nothing runs until the first tool call.
   const warm = () => {

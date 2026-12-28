@@ -1,5 +1,50 @@
 # Changelog
 
+## whatsapp-gateway v0.2.0: free-flowing WhatsApp, 28 December 2026
+
+No daily send limit by default. `sending.dailyCap` now defaults to `0` (none); an owner may
+still set one (`wa-gateway sending on --cap N`, or `config.json`), and it applies to other
+people only. The agent no longer stops with "daily send cap reached" in the middle of a
+conversation.
+
+The owner's own chat ("Message yourself") flows freely: sending must still be on, but answers
+there go at once, with no pause and no "typing...", are never counted against a cap, and are not
+blocked by `allowedChats`. The gateway knows that chat from the linked account itself (its phone
+id and its `@lid` id); a chat that only looks like it is treated as anyone else's, and so is
+every chat when the account's ids are not known. `whatsapp_status` lists the ids under
+`sending.selfChat`; a send there returns `selfChat: true`. Messages sent through the gateway now
+read back with `sentByAgent: true`, and the skill tells the agent never to answer those. The
+gateway itself has no auto-reply loop; the agent reads the chat when it is asked to.
+
+Existing installs: older versions wrote `"dailyCap": 40` into `config.json`. On the first
+install, agent start or service start of this version, a stored `40` with no `configVersion`
+becomes `0` and `"configVersion": 2` is added, once. Any other number stays, a `40` set later
+stays, every other setting is kept, the file is replaced atomically, and unreadable JSON is
+left untouched as before. Codex: run the same install line again. Claude Code:
+`claude plugin marketplace update ashishpunj`, then
+`claude plugin update whatsapp-gateway@ashishpunj`. The running service restarts on the new
+code by itself on the next install or tool call.
+
+Codex updates it by itself. The owner tells Codex `Update my WhatsApp skill from
+https://github.com/albertpikkop/noguess-prompt-skill`; the update steps sit at the top of the
+repo README and in the skill. Codex runs the line that installed it (the kit line when the skill
+copy holds the kit marker, else the gateway line), restarts the service, checks `version` and
+`sending.dailyLimit`, looks in the owner's own folders in `~/.whatsapp-gateway` for a copied
+limit of 40 and shows each change, then says what changed in two lines. The update deletes,
+moves or overwrites nothing it did not install there (the owner's own agent folder, `auth/`, so
+no new QR, `store.db`, `media/`), and never switches sending on or off. `status` now carries
+the service `version`, and `sending.dailyLimit` ("none" or the number) next to the numeric
+`dailyCap`. CI runs an update over such a home on Linux, macOS and Windows.
+
+Unchanged for chats with other people: sending is off until the owner switches it on, the
+owner names the chat, one send at a time, the random pause and typing, `allowedChats`, no bulk
+or cold messages, and the ban-risk notice. SKILL.md, README, the notice, the tool descriptions
+and the CLI wording match. Tests: no cap by default (45 sends), an owner cap for other people,
+self-chat by phone id and by lid neither counted nor delayed, look-alike chats, unknown
+identity, sending off, a queued self-chat send dropped, the `sentByAgent` mark, every migration
+case including the install command and the MCP start, a hand-made `dailyCap: 0` with an
+allowlist kept, sending kept on or off, and the owner's own files byte for byte.
+
 ## growtricity-basic v0.4.0: Growtricity AI Lab, 25 December 2026
 
 One front door for the whole kit. `growtricity-ai-lab` ("Growtricity AI Lab") replaces

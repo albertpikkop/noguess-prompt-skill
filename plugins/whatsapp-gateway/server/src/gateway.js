@@ -22,6 +22,10 @@ function toMs(ts) {
   return Number.isFinite(n) ? n * 1000 : 0
 }
 
+// dailyCap 0 (the default) means no daily cap; dailyLimit says so in words, so 0 is never read
+// as "none left". dailyCap stays a number for any script that reads it.
+function capLabel(cap) { return Number(cap) > 0 ? Number(cap) : 'none' }
+
 function iso(ms) { return ms ? new Date(ms).toISOString() : null }
 
 export function textOf(content) {
@@ -442,7 +446,30 @@ export class Gateway extends EventEmitter {
   describe(jid) {
     const isGroup = jid.endsWith('@g.us')
     const g = isGroup ? this.store.group(jid) : null
-    return { jid, aliases: this.store.aliases(jid), isGroup, name: g?.subject || this.store.contactName(jid) || null }
+    const self = !isGroup && this.selfIds().includes(jid)
+    // The owner's own chat may be stored under their phone id or their lid: read both.
+    const aliases = self ? [...new Set([jid, ...this.selfIds(), ...this.store.aliases(jid)])] : this.store.aliases(jid)
+    return { jid, aliases, isGroup, self, name: g?.subject || this.store.contactName(jid) || null }
+  }
+
+  // The linked account's own ids (phone id and lid), as WhatsApp reported them for this session.
+  // Empty when not known: then no chat is treated as the owner's own.
+  selfIds() {
+    const u = this.sock?.user
+    if (!u) return []
+    const out = []
+    for (const id of [u.id, u.lid]) {
+      if (typeof id !== 'string' || !/@(s\.whatsapp\.net|lid)$/.test(id)) continue
+      const n = this.b.jidNormalizedUser(id)
+      if (n && /^\d+@(s\.whatsapp\.net|lid)$/.test(n)) out.push(n)
+    }
+    return out
+  }
+
+  // True only for the owner's own chat ("Message yourself"), matched exactly against the linked
+  // account. A chat that only looks like it (same digits elsewhere, a stored alias) is not.
+  isSelfChat(t) {
+    return !!t && !t.isGroup && this.selfIds().includes(t.jid)
   }
 
   who(jid, fromMe) {
@@ -454,8 +481,10 @@ export class Gateway extends EventEmitter {
     return [name, num].filter(Boolean).join(' ') || jid
   }
 
-  formatMessage(r) {
+  formatMessage(r, sentByGateway) {
     const out = { id: r.id, time: iso(r.ts), from: this.who(r.sender_jid, r.from_me), text: r.text ?? null, type: r.type }
+    // Sent through this gateway, so by an agent: never answer it as if the owner wrote it.
+    if (r.from_me && sentByGateway?.has(r.id)) out.sentByAgent = true
     if (r.chat_jid) out.chat = r.chat_jid
     if (r.media_type) out.media = { type: r.media_type, mime: r.media_mime || undefined, name: r.media_name || undefined, size: r.media_size || undefined, downloaded: r.media_path || null }
     if (r.quoted_id) out.reply_to = r.quoted_id
@@ -468,6 +497,7 @@ export class Gateway extends EventEmitter {
     const linked = await this.isRegistered().catch(() => false)
     const cfg = this.getConfig()
     return {
+      version: this.version || null,
       state: this.state,
       linked,
       me: this.sock?.user ? { id: this.sock.user.id, name: this.sock.user.name || null } : null,
@@ -479,7 +509,9 @@ export class Gateway extends EventEmitter {
       store: this.store.counts(),
       history: this.store.meta('history') || null,
       sending: {
-        enabled: !!cfg.sending.enabled, dailyCap: cfg.sending.dailyCap, sentToday: this.store.sendsToday(this.now()),
+        enabled: !!cfg.sending.enabled, dailyCap: Number(cfg.sending.dailyCap) || 0, dailyLimit: capLabel(cfg.sending.dailyCap),
+        sentToday: this.store.sendsToday(this.now()),
+        selfChat: this.selfIds(),
         allowedChats: cfg.sending.allowedChats.length ? cfg.sending.allowedChats.length : 'any',
       },
       folder: this.paths.home,
@@ -555,13 +587,18 @@ export class Gateway extends EventEmitter {
   readMessages({ chat, limit = 30, before }) {
     const t = this.resolveChat(chat)
     const rows = this.store.messages(t.aliases, { limit: Math.min(500, limit), before: before ? Date.parse(before) || Number(before) : 0 })
-    return { chat: { id: t.jid, name: t.name, type: t.isGroup ? 'group' : 'chat' }, count: rows.length, stored: this.store.countIn(t.aliases), messages: rows.map(r => this.formatMessage(r)) }
+    const mine = this.store.sentByGateway(rows.filter(r => r.from_me).map(r => r.id))
+    return {
+      chat: { id: t.jid, name: t.name, type: t.isGroup ? 'group' : 'chat', ...(t.self ? { selfChat: true } : {}) },
+      count: rows.length, stored: this.store.countIn(t.aliases), messages: rows.map(r => this.formatMessage(r, mine)),
+    }
   }
 
   searchMessages({ query, chat, limit = 30 }) {
     const t = chat ? this.resolveChat(chat) : null
     const rows = this.store.search(query, { chatJids: t?.aliases || null, limit: Math.min(500, limit) })
-    return { query, count: rows.length, messages: rows.map(r => ({ ...this.formatMessage(r), chatName: this.describe(r.chat_jid).name })) }
+    const mine = this.store.sentByGateway(rows.filter(r => r.from_me).map(r => r.id))
+    return { query, count: rows.length, messages: rows.map(r => ({ ...this.formatMessage(r, mine), chatName: this.describe(r.chat_jid).name })) }
   }
 
   // Ask the phone for older messages of one chat. They arrive as an on-demand history batch.
@@ -624,13 +661,15 @@ export class Gateway extends EventEmitter {
 
   async sendTarget(chat) {
     const t = this.resolveChat(chat)
-    this.gate.check(t.aliases)
+    const self = this.isSelfChat(t)
+    this.gate.check(t.aliases, { self })
     this.requireOpen()
+    if (self) return { ...t, self }
     if (!t.isGroup && t.jid.endsWith('@s.whatsapp.net') && !this.store.countIn(t.aliases) && this.sock.onWhatsApp) {
       const [r] = (await this.sock.onWhatsApp(t.jid.split('@')[0])) || []
       if (!r?.exists) throw new Error(`+${t.jid.split('@')[0]} is not on WhatsApp.`)
     }
-    return t
+    return { ...t, self }
   }
 
   storeSent(msg) {
@@ -647,12 +686,12 @@ export class Gateway extends EventEmitter {
     if (m.jids.length) content.mentions = m.jids
     if (link_preview === false) content.linkPreview = null
     const { result, waitedMs } = await this.gate.run({
-      jidAliases: t.aliases, kind: 'text', textLength: m.text.length,
+      jidAliases: t.aliases, kind: 'text', textLength: m.text.length, self: t.self,
       presence: st => this.sock.sendPresenceUpdate(st, t.jid),
       send: () => this.sock.sendMessage(t.jid, content, quoted ? { quoted } : {}),
     })
     this.storeSent(result)
-    return { sent: true, id: result?.key?.id || null, chat: t.jid, chatName: t.name, waitedMs, sentToday: this.store.sendsToday(this.now()), dailyCap: this.getConfig().sending.dailyCap }
+    return { sent: true, id: result?.key?.id || null, chat: t.jid, chatName: t.name, selfChat: t.self, waitedMs, sentToday: this.store.sendsToday(this.now()), dailyCap: Number(this.getConfig().sending.dailyCap) || 0, dailyLimit: capLabel(this.getConfig().sending.dailyCap) }
   }
 
   async sendFile({ chat, path: file, caption, as = 'auto', file_name, reply_to, mentions = [] }) {
@@ -669,13 +708,13 @@ export class Gateway extends EventEmitter {
         prep.content.mentions = m.jids
       }
       const { result, waitedMs } = await this.gate.run({
-        jidAliases: t.aliases, kind: prep.kind, textLength: 40,
+        jidAliases: t.aliases, kind: prep.kind, textLength: 40, self: t.self,
         typingState: prep.kind === 'voice' ? 'recording' : 'composing',
         presence: st => this.sock.sendPresenceUpdate(st, t.jid),
         send: () => this.sock.sendMessage(t.jid, prep.content, quoted ? { quoted } : {}),
       })
       this.storeSent(result)
-      return { sent: true, id: result?.key?.id || null, chat: t.jid, chatName: t.name, kind: prep.kind, warnings: prep.warnings, waitedMs, sentToday: this.store.sendsToday(this.now()) }
+      return { sent: true, id: result?.key?.id || null, chat: t.jid, chatName: t.name, selfChat: t.self, kind: prep.kind, warnings: prep.warnings, waitedMs, sentToday: this.store.sendsToday(this.now()) }
     } finally {
       for (const p of prep.cleanup) fs.rmSync(p, { force: true })
     }

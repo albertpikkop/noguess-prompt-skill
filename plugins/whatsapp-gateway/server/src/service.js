@@ -55,6 +55,7 @@ async function authFactory() {
 }
 
 const gw = new Gateway({ baileys, store, getConfig, freshConfig: () => loadConfig(P.config), paths: P, logger, qrcode, authFactory, media })
+gw.version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 gw.on('state', s => {
   logger.info({ state: s }, 'state')
   if (s === 'open') lockDown(P.auth)

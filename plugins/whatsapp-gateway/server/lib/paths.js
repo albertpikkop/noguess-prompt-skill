@@ -35,9 +35,14 @@ export function ensurePrivateDir(dir) {
 export function writePrivateFile(file, data) {
   ensurePrivateDir(path.dirname(file))
   const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, data, { mode: 0o600 })
-  try { fs.chmodSync(tmp, 0o600) } catch {}
-  fs.renameSync(tmp, file)
+  try {
+    fs.writeFileSync(tmp, data, { mode: 0o600 })
+    try { fs.chmodSync(tmp, 0o600) } catch {}
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    fs.rmSync(tmp, { force: true })
+    throw e
+  }
 }
 
 // Tighten every file under a folder to 600 and every folder to 700.

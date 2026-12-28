@@ -5,7 +5,7 @@ export const TOOLS = [
   {
     name: 'whatsapp_status',
     method: 'status',
-    description: 'Is WhatsApp linked and connected; how many chats, groups and messages are stored; history sync progress; whether sending is on and how many sends are left today.',
+    description: 'Is WhatsApp linked and connected; how many chats, groups and messages are stored; history sync progress; whether sending is on, the owner\'s own chat ids (selfChat), and the daily cap if the owner set one ("none" by default).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -90,7 +90,7 @@ export const TOOLS = [
   {
     name: 'whatsapp_send_text',
     method: 'sendText',
-    description: 'Send a text to a chat or group, optionally as a reply to a message and with @mentions. Refused while sending is off (the default). Paced: a random pause and a typing indicator first, then counted against the daily cap. Send only what the owner asked for.',
+    description: 'Send a text to a chat or group, optionally as a reply to a message and with @mentions. Refused while sending is off (the default). In the owner\'s own chat ("Message yourself") it goes at once and is never counted. To anyone else: a random pause and a typing indicator first, one at a time, and only to the chat the owner named. No daily cap unless the owner set one.',
     inputSchema: {
       type: 'object',
       required: ['chat', 'text'],
