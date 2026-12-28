@@ -7,7 +7,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { paths as getPaths, ensurePrivateDir } from './paths.js'
-import { makeOwnedDir, removeOwned } from './owned.js'
+import { makeOwnedDir, removeOwned, whyNotOwned } from './owned.js'
+import { copyTree } from './copy-tree.js'
 
 export const SERVER_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const COPY = ['package.json', 'package-lock.json', 'src', 'lib', 'bin']
@@ -81,7 +82,7 @@ export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
     makeOwnedDir(tmp)
     for (const item of COPY) {
       const src = path.join(SERVER_ROOT, item)
-      if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, item), { recursive: true })
+      if (fs.existsSync(src)) copyTree(src, path.join(tmp, item))
     }
     log(`Installing the WhatsApp gateway's packages into ${dir} (first run only, about a minute)...\n`)
     const lock = fs.existsSync(path.join(tmp, 'package-lock.json'))
@@ -92,17 +93,30 @@ export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
     const prev = removeOwned(dir, P.app)
     if (prev.reason) { removeOwned(tmp, P.app); throw new Error(`Not replacing ${dir}: ${prev.reason}.`) }
     fs.renameSync(tmp, dir)
-    // Old versions: remove when nothing runs from them.
-    for (const name of fs.readdirSync(P.app)) {
-      const p = path.join(P.app, name)
-      if (name === id || name.startsWith('.')) continue
-      if (samePath(currentService()?.app, p)) continue
-      const r = removeOwned(p, P.app)
-      if (r.reason) log(`Kept ${r.reason}\n`)
-    }
+    // Old versions: removed when nothing runs from them. Never a reason for this install to fail.
+    try { removeOldApps({ app: P.app, keep: [id], skip: p => samePath(currentService()?.app, p), log }) } catch (e) { log(`Old versions not cleaned up: ${e.message}\n`) }
     log('Packages installed.\n')
     return dir
   })
+}
+
+// Old app folders, except `keep` (names) and what `skip` says. Each is first moved aside in one
+// rename, which Windows refuses while a program has a file in it loaded (better_sqlite3.node):
+// such a folder is kept whole and goes another time, never half deleted. A folder moved aside but
+// not fully deleted (a virus scan holding a file) is finished on the next run.
+export function removeOldApps({ app, keep = [], skip = () => false, log = () => {}, rename = fs.renameSync, rm = fs.rmSync }) {
+  const gone = p => { try { rm(p, { recursive: true, force: true, maxRetries: 3 }); return true } catch { return false } }
+  for (const name of fs.readdirSync(app)) {
+    const p = path.join(app, name)
+    if (name.startsWith('.retired-')) { gone(p); continue }
+    if (keep.includes(name) || name.startsWith('.') || skip(p)) continue
+    const why = whyNotOwned(p, app)
+    if (why === 'missing') continue
+    if (why) { log(`Kept ${p} ${why}; left untouched\n`); continue }
+    const aside = path.join(app, `.retired-${name}-${Date.now()}`)
+    try { rename(p, aside) } catch (e) { log(`Kept ${p}: in use (${e.code || e.message}); it goes another time.\n`); continue }
+    gone(aside)
+  }
 }
 
 // One folder, also when one of the two paths goes through a link (/var is /private/var on a Mac;

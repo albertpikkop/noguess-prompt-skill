@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installLoginStarter } from '../update/login.js'
 
 const NAME = 'WhatsApp assistant'
 const MAC_LABEL = 'com.whatsapp-gateway.assistant'
@@ -38,10 +39,14 @@ export function autostartContent({ platform = process.platform, node = process.e
   return `[Desktop Entry]\nType=Application\nName=${NAME}\nExec="${node}" "${script}" ensure\nX-GNOME-Autostart-enabled=true\n`
 }
 
+// The entry runs the small starter in <gateway folder>/bin (outside the launcher folder an update
+// swaps), which runs `script` ensure from the launcher, or first puts a missing launcher back.
 export function installAutostart({ script, ...where }) {
   const file = autostartFile(where)
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, autostartContent({ ...where, script }))
+  let start = script
+  try { start = installLoginStarter() } catch (e) { if (!script) throw e }
+  fs.writeFileSync(file, autostartContent({ ...where, script: start }))
   return file
 }
 

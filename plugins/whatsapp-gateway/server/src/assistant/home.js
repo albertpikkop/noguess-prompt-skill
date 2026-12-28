@@ -101,8 +101,13 @@ export function writeRecord(file, data) {
   try { writePrivateFile(`${file}.bak`, data) } catch {}
 }
 
+// Codex options that keep its tools off are never dropped, even when an earlier version saved
+// them as dropped: without them Codex would run with its shell on.
+const NEVER_DROPPED = new Set(['--disable', 'feature:shell_tool'])
+
 export function loadSettings(P = assistantPaths()) {
-  return merge(structuredClone(SETTINGS_DEFAULTS), readRecord(P.settings, {}) || {})
+  const s = merge(structuredClone(SETTINGS_DEFAULTS), readRecord(P.settings, {}) || {})
+  return { ...s, codexDroppedFlags: (s.codexDroppedFlags || []).filter(f => !NEVER_DROPPED.has(f)) }
 }
 
 export function saveSettings(settings, P = assistantPaths()) {

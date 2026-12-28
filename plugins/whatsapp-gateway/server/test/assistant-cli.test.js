@@ -60,7 +60,8 @@ test('on: runs in the background, starts at login, check says what is missing; o
     assert.ok(alive(run.pid))
     const start = autostartFile({ platform: process.platform, env, home })
     assert.ok(fs.existsSync(start), start)
-    assert.match(fs.readFileSync(start, 'utf8'), /wa-assistant\.js" ensure|wa-assistant\.js<\/string><string>ensure/)
+    // The login entry runs the starter outside the launcher folder (src/update/login-start.mjs).
+    assert.match(fs.readFileSync(start, 'utf8'), /wa-login\.mjs" ensure|wa-login\.mjs<\/string><string>ensure/)
     assert.match(fs.readFileSync(P.memory, 'utf8'), /Name: Test Helper/)
     const st = JSON.parse(cli(env, 'status').stdout)
     assert.equal(st.running, true)

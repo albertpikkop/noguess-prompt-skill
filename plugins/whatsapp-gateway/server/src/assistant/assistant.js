@@ -6,9 +6,10 @@ import fs from 'node:fs'
 import { loadState, saveState, ownerMessages, readyBatch, foreignAnswers, inflightAnswered, tsOf } from './state.js'
 import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
-import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
+import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, heldSend, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
 import { withYear, gapLine } from './sheet-cells.js'
+import { writtenToday, noteWritten } from './written-today.js'
 
 const READ_LIMIT = 200
 import { SCRIPT_URL } from './sheets.js'
@@ -196,6 +197,9 @@ export class Assistant {
     const only = batch.length === 1 && !batch[0].media ? batch[0].text || '' : ''
     if (only && isCheck(only) && this.commands.check) { await this.notice(0); return { text: await this.commands.check(), kinds: ['check'] } }
     if (only && isFix(only) && this.commands.fix) { await this.notice(0); return { text: await this.commands.fix(), kinds: ['fix'] } }
+    const said = only && !batch[0].forwarded && this.commands.text ? await this.commands.text(only) : null; if (said) return { text: said, kinds: ['command'] }
+    // "what did you learn", "forget that", "stop learning" (src/learn): null for anything else.
+    if (only && !batch[0].forwarded && !this.pending && this.commands.learn) { const t = await this.commands.learn(only); if (t) return { text: t, kinds: ['learn'] } }
     // Only a link the owner typed: a forwarded message is content, never an order.
     const url = batch.filter(m => !m.forwarded).map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
     if (url && this.sheets?.connect) return { text: await this.connectSheet(url), kinds: ['sheet-connect'] }
@@ -218,6 +222,7 @@ export class Assistant {
       items, images: items.filter(i => i.image).map(i => i.image),
       memory: this.memory.read(), conversation: this.memory.recent(60), chats: await this.chatNames(),
       sheets: this.sheets?.list?.() || [], droppedPending: !!pending, name: this.settings.name,
+      writtenToday: writtenToday(this.P, new Date(this.now())),
     })
     const text = await this.afterBrain(out, items, batch)
     // Another person's document: its details stay out of the conversation file.
@@ -332,7 +337,16 @@ export class Assistant {
   // the next run says it cannot tell whether it happened, and never does it again by itself.
   async runPending(p) {
     const lines = []
+    let rowTrouble = false
     for (const x of p.actions) {
+      // A message that tells someone the row is in goes only when the row really is.
+      if (x.kind === 'send' && rowTrouble) { lines.push(heldSend(x.name || x.to)); continue }
+      if (x.kind === 'sheet') {
+        const r = await this.runMarked(x)
+        rowTrouble = rowTrouble || !r.ok
+        lines.push(r.line)
+        continue
+      }
       if (x.kind === 'relink') lines.push(await this.connectSheet(x.url, { replace: true }))
       else if (x.kind === 'notes') {
         const noted = this.memory.remember(x.notes)
@@ -353,9 +367,9 @@ export class Assistant {
 
   async runAction(p) {
     if (p.kind === 'sheet') {
-      const lines = []
-      for (const row of p.rows) lines.push(await this.writeRow(row))
-      return lines.join('\n')
+      const done = []
+      for (const row of p.rows) done.push(await this.writeRow(row))
+      return { ok: done.every(d => d.ok), line: done.map(d => d.line).join('\n') }
     }
     if (p.kind === 'send') {
       let r
@@ -375,15 +389,17 @@ export class Assistant {
     try { r = await this.sheets.append(p.sheet, p.tab, Object.fromEntries(p.values.map(v => [v.column, v.value]))) } catch (e) {
       if (e.fatal) throw e
       this.log('sheet-error', { err: redact(e.message) })
-      return `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.`
+      return { ok: false, line: `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.` }
     }
     // The sheet shows a value its own way (28-12-2026 for 28/12/2026); a row the sheet code already
     // read back by value and kind (checked) is right as it reads.
     const shown = col => r.readBack?.[col] ?? Object.entries(r.readBack || {}).find(([h]) => h.trim().toLowerCase() === String(col).trim().toLowerCase())?.[1]
+    // Written: kept for today's questions, as the sheet shows it.
+    try { noteWritten(this.P, { sheet: p.sheet.name, tab: p.tab, row: r.row, values: Object.fromEntries(p.values.map(v => [v.column, shown(v.column) ?? v.value])) }, new Date(this.now())) } catch (e) { this.log('written-today-error', { err: redact(e.message) }) }
     const wrong = r.checked ? [] : p.values.filter(v => String(shown(v.column) ?? '').trim() !== String(v.value).trim())
     const reads = p.values.map(v => `${v.column} = ${shown(v.column) ?? ''}`).join('; ')
-    if (!wrong.length) return `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.`
-    return `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.`
+    if (!wrong.length) return { ok: true, line: `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.` }
+    return { ok: false, line: `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.` }
   }
 
   // "Working on it" once, at once for a photo or a voice note, else when the answer is slow.

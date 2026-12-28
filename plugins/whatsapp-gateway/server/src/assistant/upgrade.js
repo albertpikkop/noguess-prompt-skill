@@ -9,6 +9,7 @@ import { writePrivateFile, ensurePrivateDir } from '../../lib/paths.js'
 import { readJson } from './home.js'
 import { redact } from './redact.js'
 import { findOldStarts, switchOffStarts, restoreStarts } from './old-starts.js'
+import { copyTree } from '../../lib/copy-tree.js'
 
 // The gateway's own folders; anything else with files in it may be the owner's own agent.
 export const GATEWAY_FOLDERS = new Set(['app', 'auth', 'bin', 'launcher', 'logs', 'media', 'src', 'tmp', 'assistant'])
@@ -99,8 +100,16 @@ export function processesUsing(dir, { platform = process.platform, run = spawnSy
       return n ? { pid: Number(n[1]), command: n[2] } : null
     }).filter(Boolean)
   }
-  const needle = platform === 'win32' ? dir.toLowerCase() : dir
-  return rows.filter(p => p.pid !== process.pid && (platform === 'win32' ? p.command.toLowerCase() : p.command).includes(needle))
+  return rows.filter(p => p.pid !== process.pid && namesFolder(p.command, dir, platform))
+}
+
+// The command line names this folder itself, not a longer one (".../sunny" is not ".../sunny2").
+// Windows: any case, either slash.
+export function namesFolder(command, dir, platform = process.platform) {
+  const norm = t => (platform === 'win32' ? String(t).replace(/\//g, '\\').toLowerCase() : String(t))
+  const d = norm(dir).replace(/[\\/]+$/, '')
+  const esc = d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`${esc}(?=[\\\\/"'\\s]|$)`).test(norm(command))
 }
 
 const stamp = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-').slice(0, 19)
@@ -112,7 +121,7 @@ export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs
   const plan = agents.map(a => {
     const backup = path.join(backupRoot(home), `${a.name}-${stamp(now)}`)
     ensurePrivateDir(path.dirname(backup)) // the copy holds the old agent's notes: owner only
-    fs.cpSync(a.dir, backup, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
+    copyTree(a.dir, backup, { errorOnExist: true })
     return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir), starts: starts(a.dir) }
   })
   // A move already in place keeps its way back: what it stopped and switched off then.
@@ -154,9 +163,21 @@ export function describePlan(plan, { moving = false } = {}) {
 // Step 2, after the owner's yes: carry over, stop the old one, remember how to start it again.
 // The old assistant's processes are listed again here (a number saved hours ago may belong to
 // another program by now) and each must be gone before this returns; failed lists those that are not.
+// Why a bare "upgrade --yes" cannot move with the saved plan, or null when it can. A plan whose
+// move was undone ("back") is spent: its copy is older than the old assistant's notes since, and
+// its record says "undone", so a "back" after a second move would do nothing.
+export function planNotReady(P) {
+  let saved = null
+  try { saved = readJson(path.join(P.dir, 'upgrade.json'), null) } catch {}
+  if (!saved?.plan?.length) return 'Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.'
+  if (saved.undone) return 'That move was undone. Run "wa-assistant upgrade" again first: it makes a fresh copy of the old assistant and shows what it found.'
+  return null
+}
+
 export async function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offStarts = switchOffStarts, procs = processesUsing, waitMs = 6000 }) {
+  const notReady = planNotReady(P)
+  if (notReady) throw new Error(notReady)
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
-  if (!saved?.plan?.length) throw new Error('Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.')
   let name = null
   const stopped = []
   const startsOff = []

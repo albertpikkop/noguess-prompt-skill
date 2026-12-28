@@ -9,6 +9,7 @@
 // The conversation and memory come from the assistant's own files, so a restart loses nothing.
 import fs from 'node:fs'
 import path from 'node:path'
+import { codeLine } from './words.js'
 import { ensurePrivateDir, writePrivateFile } from '../../lib/paths.js'
 import { ANSWER_SCHEMA, buildPrompt } from './prompt.js'
 import { runProgram, findCodex } from './codex.js'
@@ -89,8 +90,12 @@ export function parseAnswer(text) {
   throw new Error('Codex gave no answer')
 }
 
+// Codex itself is not there: the program is gone (ENOENT), or Node runs a launcher whose files an
+// app update took away ("Cannot find module", code MODULE_NOT_FOUND).
+export const codexGone = r => (r.code === -1 && /ENOENT/.test(r.stderr)) || /Cannot find module|MODULE_NOT_FOUND/.test(r.stderr || '')
+
 function shortWhy(r) {
-  const line = String(r.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(s => /error|not|fail|limit|stopped|sign/i.test(s)).at(-1)
+  const line = String(r.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(s => !codeLine(s) && /error|not|fail|limit|stopped|sign/i.test(s)).at(-1)
   return (line || `Codex stopped (exit ${r.code})`).replace(/\s+/g, ' ').slice(0, 200)
 }
 
@@ -124,7 +129,7 @@ export class CodexBrain {
         const args = execArgs({ turnDir, schemaFile, outFile, images: input.images, model: this.settings.model, effort: this.settings.effort, dropped: this.settings.codexDroppedFlags })
         const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: prompt, timeoutMs: this.settings.codexTimeoutMs, cwd: turnDir })
         if (r.code === 0 && fs.existsSync(outFile)) return parseAnswer(fs.readFileSync(outFile, 'utf8'))
-        if (r.code === -1 && /ENOENT/.test(r.stderr)) {
+        if (codexGone(r)) {
           const again = this.locate()
           if (again && again.file !== this.codex.file) { this.codex = again; continue }
           this.codex = null

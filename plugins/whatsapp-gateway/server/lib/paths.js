@@ -32,6 +32,18 @@ export function ensurePrivateDir(dir) {
   return dir
 }
 
+// Windows refuses for a moment (EPERM, EACCES, EBUSY) to replace a file another process has open
+// to read it: tried again for up to about a second, then thrown as before.
+const pauseMs = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+function renameOver(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to) } catch (e) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || i >= 40) throw e
+      pauseMs(25)
+    }
+  }
+}
+
 export function writePrivateFile(file, data) {
   ensurePrivateDir(path.dirname(file))
   const tmp = `${file}.${process.pid}.tmp`
@@ -40,7 +52,7 @@ export function writePrivateFile(file, data) {
     const fd = fs.openSync(tmp, 'w', 0o600)
     try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
     try { fs.chmodSync(tmp, 0o600) } catch {}
-    fs.renameSync(tmp, file)
+    renameOver(tmp, file)
   } catch (e) {
     fs.rmSync(tmp, { force: true })
     throw e

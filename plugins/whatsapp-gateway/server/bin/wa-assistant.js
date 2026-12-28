@@ -14,7 +14,7 @@ import { buildParts } from '../src/assistant/wire.js'
 import { runChecks, formatChecks } from '../src/assistant/check.js'
 import { setupVoice } from '../src/assistant/voice-files.js'
 import { launchFor } from '../src/assistant/codex.js'
-import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents, movedAgentDirs } from '../src/assistant/upgrade.js'
+import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents, movedAgentDirs, planNotReady } from '../src/assistant/upgrade.js'
 import { loadState, saveState } from '../src/assistant/state.js'
 import { reachOldSheets } from '../src/assistant/move-sheets.js'
 import { gapLine } from '../src/assistant/sheet-cells.js'
@@ -139,8 +139,8 @@ async function upgrade() {
       return
     }
     console.log(describePlan(named, { moving: true }))
-  } else if (!fs.existsSync(path.join(P.dir, 'upgrade.json'))) {
-    console.log('Nothing was changed: run "wa-assistant upgrade" first (it copies the old assistant and shows what it found).')
+  } else if (planNotReady(P)) {
+    console.log(`Nothing was changed: ${planNotReady(P)}`)
     process.exitCode = 3
     return
   }

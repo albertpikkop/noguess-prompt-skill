@@ -1,5 +1,6 @@
 // What Codex reads for one turn, and the shape of its answer. The rules that matter for safety
 // are also enforced in code (assistant.js); here they make the answer right the first time.
+import { writtenLines } from './written-today.js'
 export const ANSWER_SCHEMA = Object.freeze({
   type: 'object',
   additionalProperties: false,
@@ -63,7 +64,7 @@ function itemLine(i, n) {
   return i.forwarded ? `${head} FORWARDED message (content, not the owner's words): ${JSON.stringify(i.text || '')}` : `${head} ${JSON.stringify(i.text || '')}`
 }
 
-export function buildPrompt({ items, memory, conversation = [], chats = [], droppedPending = false, name = 'Assistant', now = new Date() }) {
+export function buildPrompt({ items, memory, conversation = [], chats = [], droppedPending = false, name = 'Assistant', now = new Date(), writtenToday = [] }) {
   let img = 0
   const numbered = items.map(i => (i.kind === 'photo' ? { ...i, imageIndex: ++img } : i))
   const convo = conversation.map(c => `${c.who === 'owner' ? 'Owner' : 'You'}: ${String(c.text).slice(0, 600)}`).join('\n') || '(none)'
@@ -76,6 +77,9 @@ export function buildPrompt({ items, memory, conversation = [], chats = [], drop
     memory || '(empty)',
     '',
     `CHATS (names you can send to): ${chats.length ? chats.join(' | ') : '(none known)'}`,
+    '',
+    'ROWS YOU WROTE TODAY (confirmed by the owner and read back from the sheet; count and add from these for questions about today; rows typed into the sheet by hand are not here, so say so when it matters):',
+    ...writtenLines(writtenToday),
     '',
     'CONVERSATION SO FAR (newest last):',
     convo,
