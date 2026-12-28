@@ -66,13 +66,36 @@ export function readJson(file, fallback) {
   }
 }
 
+// A record the assistant writes itself (settings.json, state.json). A damaged one (a power cut
+// mid-write, a bad hand edit) never stops the assistant: it is kept aside as
+// <name>.damaged-<time>, said on stderr, and the last good copy (<name>.bak) is used instead.
+export function readRecord(file, fallback) {
+  let text
+  try { text = fs.readFileSync(file, 'utf8') } catch (e) { if (e.code === 'ENOENT') return fallback; text = null }
+  try { if (text !== null) return JSON.parse(text.replace(/^\uFEFF/, '')) } catch {}
+  const aside = `${file}.damaged-${new Date().toISOString().replace(/[:.]/g, '-')}`
+  try { fs.renameSync(file, aside); process.stderr.write(`${path.basename(file)} could not be read; kept as ${aside}, the last good copy is used.\n`) } catch {}
+  try {
+    const good = fs.readFileSync(`${file}.bak`, 'utf8')
+    const value = JSON.parse(good.replace(/^\uFEFF/, ''))
+    writePrivateFile(file, good) // the last good copy is in its place again for every later read
+    return value
+  } catch { return fallback }
+}
+
+// Write a record, keeping the copy before it (when that one was good) as <name>.bak.
+export function writeRecord(file, data) {
+  try { const cur = fs.readFileSync(file, 'utf8'); JSON.parse(cur.replace(/^\uFEFF/, '')); writePrivateFile(`${file}.bak`, cur) } catch {}
+  writePrivateFile(file, data)
+}
+
 export function loadSettings(P = assistantPaths()) {
-  return merge(structuredClone(SETTINGS_DEFAULTS), readJson(P.settings, {}))
+  return merge(structuredClone(SETTINGS_DEFAULTS), readRecord(P.settings, {}) || {})
 }
 
 export function saveSettings(settings, P = assistantPaths()) {
   ensurePrivateDir(P.dir)
-  writePrivateFile(P.settings, JSON.stringify(settings, null, 2) + '\n')
+  writeRecord(P.settings, JSON.stringify(settings, null, 2) + '\n')
   return settings
 }
 

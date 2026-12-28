@@ -27,7 +27,7 @@ function names(file, dir, platform) {
   return false
 }
 
-const PS_TASKS = '$ErrorActionPreference="SilentlyContinue"; Get-ScheduledTask | ForEach-Object { [pscustomobject]@{ name = $_.TaskName; path = $_.TaskPath; state = [string]$_.State; line = (($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments) $($_.WorkingDirectory)" }) -join " ") } } | ConvertTo-Json -Compress'
+const PS_TASKS = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $ErrorActionPreference="SilentlyContinue"; Get-ScheduledTask | ForEach-Object { [pscustomobject]@{ name = $_.TaskName; path = $_.TaskPath; state = [string]$_.State; line = (($_.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments) $($_.WorkingDirectory)" }) -join " ") } } | ConvertTo-Json -Compress'
 
 export function findOldStarts(dir, { platform = process.platform, env = process.env, home = os.homedir(), run = spawnSync } = {}) {
   const out = []
@@ -55,8 +55,9 @@ function move(from, to) {
 const uid = () => (typeof process.getuid === 'function' ? process.getuid() : 0)
 const ps = (run, command, extra) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { encoding: 'utf8', windowsHide: true, timeout: 60000, env: { ...process.env, ...extra } })
 
-// Switch them off; returns what was done, for the way back.
-export function switchOffStarts(starts, keepDir, { platform = process.platform, run = spawnSync } = {}) {
+// Switch them off; returns what was done, for the way back. What could not be switched off goes
+// into `failed` (with the reason), so the move can stop and say so.
+export function switchOffStarts(starts, keepDir, { platform = process.platform, run = spawnSync, failed = [] } = {}) {
   const done = []
   for (const s of starts) {
     if (s.kind === 'file') {
@@ -67,6 +68,7 @@ export function switchOffStarts(starts, keepDir, { platform = process.platform, 
     } else if (s.kind === 'task') {
       const r = ps(run, 'Disable-ScheduledTask -TaskName $env:WA_TASK -TaskPath $env:WA_TASK_PATH | Out-Null', { WA_TASK: s.name, WA_TASK_PATH: s.taskPath || '\\' })
       if (r.status === 0) done.push(s)
+      else failed.push({ ...s, why: String(r.stderr || r.stdout || `exit ${r.status}`).trim().split(/\r?\n/)[0] })
     }
   }
   return done

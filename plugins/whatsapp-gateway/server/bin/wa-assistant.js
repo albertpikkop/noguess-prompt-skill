@@ -14,7 +14,7 @@ import { buildParts } from '../src/assistant/wire.js'
 import { runChecks, formatChecks } from '../src/assistant/check.js'
 import { setupVoice } from '../src/assistant/voice-files.js'
 import { launchFor } from '../src/assistant/codex.js'
-import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents } from '../src/assistant/upgrade.js'
+import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents, movedAgentDirs } from '../src/assistant/upgrade.js'
 import { loadState, saveState } from '../src/assistant/state.js'
 
 const [major] = process.versions.node.split('.').map(Number)
@@ -51,7 +51,8 @@ async function on() {
   console.log(`The WhatsApp assistant "${settings.name}" is on (pid ${r.pid}). It starts by itself when you log in (${auto}).`)
   console.log(`Its memory is a plain file you can read: ${parts.memory.P.memory}`)
   if (!parts.voice.ready().ok) console.log('Voice notes: the speech model downloads in the background now (about 640 MB, once). "wa-assistant check" shows when it is ready.')
-  const own = findOwnAgents(P.gatewayHome)
+  const moved = movedAgentDirs(P)
+  const own = findOwnAgents(P.gatewayHome).filter(o => !moved.has(o.dir))
   if (own.length) console.log(`Note: another assistant folder is here (${own.map(o => o.name).join(', ')}). If it still answers, run "wa-assistant upgrade" so only one answers.`)
   console.log(TRY)
 }
@@ -158,6 +159,7 @@ async function upgrade() {
   const r = await applyUpgrade({ P, memory: parts.memory })
   const old = r.name || oldName
   if (r.failed.length) return backOut(old, `I could not stop it (still running: ${r.failed.map(p => `pid ${p.pid}`).join(', ')}).`)
+  if (r.startsFailed?.length) return backOut(old, `I could not switch off its start at login (${r.startsFailed.map(s => `${s.name || s.file}: ${s.why}`).join('; ')}), so after a restart two would answer.`)
   console.log(`Carried over into ${parts.memory.P.memory}. Stopped: ${r.stopped.length ? r.stopped.map(p => `pid ${p.pid}`).join(', ') : 'nothing was running'}.${r.startsOff.length ? ` Its start at login is switched off (${r.startsOff.length}).` : ''}`)
   if (r.name && !flag('name')) args.push('--name', r.name)
   try { await on() } catch (e) { return backOut(old, `I did not start (${e.message})`) }

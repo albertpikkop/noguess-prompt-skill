@@ -86,11 +86,18 @@ export function scanAgent(dir) {
 export function processesUsing(dir, { platform = process.platform, run = spawnSync } = {}) {
   let rows = []
   if (platform === 'win32') {
-    const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 30000 })
-    try { rows = [].concat(JSON.parse(r.stdout || '[]')).map(p => ({ pid: p.ProcessId, command: p.CommandLine || '' })) } catch {}
+    // UTF-8 out, so a path under a Hindi or accented user name reads right (5.1 uses the code page).
+    const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 30000 })
+    try { rows = [].concat(JSON.parse(r.stdout || '[]')).map(p => ({ pid: p.ProcessId, ...(p.ParentProcessId ? { ppid: p.ParentProcessId } : {}), command: p.CommandLine || '' })) } catch {}
   } else {
-    const r = run('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', timeout: 30000 })
-    rows = String(r.stdout || '').split('\n').map(l => l.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: Number(m[1]), command: m[2] }))
+    // ppid: a wrapper that keeps the old one alive starts its child itself (see undoUpgrade).
+    const r = run('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8', timeout: 30000 })
+    rows = String(r.stdout || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const m = l.match(/^(\d+)\s+(\d+)\s+(.*)$/)
+      if (m) return { pid: Number(m[1]), ppid: Number(m[2]), command: m[3] }
+      const n = l.match(/^(\d+)\s+(.*)$/)
+      return n ? { pid: Number(n[1]), command: n[2] } : null
+    }).filter(Boolean)
   }
   const needle = platform === 'win32' ? dir.toLowerCase() : dir
   return rows.filter(p => p.pid !== process.pid && (platform === 'win32' ? p.command.toLowerCase() : p.command).includes(needle))
@@ -153,15 +160,26 @@ export async function applyUpgrade({ P, memory, kill = pid => process.kill(pid),
   let name = null
   const stopped = []
   const startsOff = []
-  for (const a of saved.plan) {
+  const startsFailed = []
+  // The way back is written BEFORE anything is stopped or switched off, so a crash in between can
+  // be undone. It names everything about to be stopped; "back" starts only what is not running.
+  const earlier = moveInPlace(P) || { stopped: [], startsOff: [] }
+  const targets = saved.plan.map(a => ({ a, procs: procs(a.dir) }))
+  const planned = targets.flatMap(t => t.procs.map(p => ({ ...p, dir: t.a.dir })))
+  const plannedOff = saved.plan.flatMap(a => (a.starts || []).map(s => (s.kind === 'file' && s.file ? { ...s, kept: path.join(a.backup, 'old-starts', path.basename(s.file)) } : s)))
+  const record = (st, off) => writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(),
+    stopped: uniqueBy([...earlier.stopped, ...st], p => `${p.dir}\n${p.command}`), startsOff: uniqueBy([...earlier.startsOff, ...off], x => JSON.stringify(x)) }, null, 2) + '\n')
+  record(planned, plannedOff)
+  for (const { a, procs: now } of targets) {
     // Its own start first, so nothing starts it again once it is stopped.
-    startsOff.push(...offStarts(a.starts || [], a.backup))
+    startsOff.push(...offStarts(a.starts || [], a.backup, { failed: startsFailed }))
     name = name || a.found.name
     memory.remember((a.found.business || []).map(text => ({ kind: 'business', text })))
     memory.remember(a.found.rules.map(text => ({ kind: 'rule', text })))
     memory.remember((a.found.notes || []).map(text => ({ kind: 'other', text })))
     memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}. Connect it to write rows: ask Codex "connect my sheet to my WhatsApp assistant".` })))
-    for (const p of procs(a.dir)) { try { kill(p.pid) } catch {} stopped.push({ ...p, dir: a.dir }) }
+    // Only a process that took the stop counts as stopped (a refused stop stays running).
+    for (const p of now) { try { kill(p.pid); stopped.push({ ...p, dir: a.dir }) } catch {} }
   }
   let left = []
   for (let t = 0; t <= waitMs; t += 300) {
@@ -170,11 +188,16 @@ export async function applyUpgrade({ P, memory, kill = pid => process.kill(pid),
     await new Promise(r => setTimeout(r, 300))
   }
   // A second move (the old one already stopped by the first) adds to the way back, never replaces it.
-  const earlier = moveInPlace(P) || { stopped: [], startsOff: [] }
-  const allStopped = uniqueBy([...earlier.stopped, ...stopped], p => `${p.dir}\n${p.command}`)
-  const allOff = uniqueBy([...earlier.startsOff, ...startsOff], x => JSON.stringify(x))
-  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(), stopped: allStopped, startsOff: allOff }, null, 2) + '\n')
-  return { name, stopped, startsOff, failed: left }
+  record(stopped, startsOff)
+  return { name, stopped, startsOff, failed: left, startsFailed }
+}
+
+// The folders of old assistants a move that was not undone took over: the old folder stays (it is
+// the owner's), but it is no longer a second assistant.
+export function movedAgentDirs(P) {
+  let saved = null
+  try { saved = readJson(path.join(P.dir, 'upgrade.json'), null) } catch {}
+  return new Set(saved?.applied && !saved.undone ? (saved.plan || []).map(a => a.dir) : [])
 }
 
 // "ps" shows a command line without its quotes ("/x/Student Home/bot.js" looks like two words).
@@ -199,24 +222,36 @@ export function windowsStartScript(p) {
 }
 
 // The way back: this assistant off (done by the caller), the old one started again as it ran.
-export function undoUpgrade({ P, platform = process.platform, onStarts = restoreStarts }) {
+function startOld(p, P, platform, n) {
+  if (platform === 'win32') {
+    // The command line goes into a small .cmd file as it was, so its quotes stay intact
+    // ("cmd /c <line>" would strip them and break paths with spaces).
+    const file = path.join(P.dir, `start-old-${n}.cmd`)
+    fs.writeFileSync(file, windowsStartScript(p), 'utf8')
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:WA_OLD_CMD -WindowStyle Hidden'], { env: { ...process.env, WA_OLD_CMD: file }, windowsHide: true, timeout: 30000 })
+    return r.status === 0
+  }
+  const [cmd, ...args] = argvFromLine(p.command)
+  spawn(cmd, args, { detached: true, stdio: 'ignore', cwd: p.dir }).unref()
+  return true
+}
+
+// Only what is really no longer running is started: not a process that is still there (a refused
+// stop, or a wrapper that restarted it), and not a child of a recorded wrapper (the wrapper
+// starts it itself).
+export function undoUpgrade({ P, platform = process.platform, onStarts = restoreStarts, procs = processesUsing, start = (p, n) => startOld(p, P, platform, n) }) {
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
   const live = saved?.undone ? { startsOff: [], stopped: [] } : saved
   const restored = onStarts(live?.startsOff || [], { platform })
   const started = []
-  for (const p of live?.stopped || []) {
-    if (platform === 'win32') {
-      // The command line goes into a small .cmd file as it was, so its quotes stay intact
-      // ("cmd /c <line>" would strip them and break paths with spaces).
-      const file = path.join(P.dir, `start-old-${started.length + 1}.cmd`)
-      fs.writeFileSync(file, windowsStartScript(p), 'utf8')
-      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:WA_OLD_CMD -WindowStyle Hidden'], { env: { ...process.env, WA_OLD_CMD: file }, windowsHide: true, timeout: 30000 })
-      if (r.status === 0) started.push(p.command)
-    } else {
-      const [cmd, ...args] = argvFromLine(p.command)
-      spawn(cmd, args, { detached: true, stdio: 'ignore', cwd: p.dir }).unref()
-      started.push(p.command)
-    }
+  const list = live?.stopped || []
+  const pids = new Set(list.map(p => p.pid))
+  const runningNow = new Map()
+  for (const p of list) {
+    if (p.ppid && pids.has(p.ppid)) continue
+    if (!runningNow.has(p.dir)) runningNow.set(p.dir, procs(p.dir))
+    if (runningNow.get(p.dir).some(x => x.command === p.command)) continue
+    if (start(p, started.length + 1)) started.push(p.command)
   }
   // Done once: a second "back" must not start the old one twice.
   if (saved?.applied && !saved.undone) writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, undone: new Date().toISOString() }, null, 2) + '\n')

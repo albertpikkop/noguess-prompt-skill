@@ -36,7 +36,9 @@ export function writePrivateFile(file, data) {
   ensurePrivateDir(path.dirname(file))
   const tmp = `${file}.${process.pid}.tmp`
   try {
-    fs.writeFileSync(tmp, data, { mode: 0o600 })
+    // Flushed to the disk before it replaces the old file: a power cut leaves the old or the new.
+    const fd = fs.openSync(tmp, 'w', 0o600)
+    try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
     try { fs.chmodSync(tmp, 0o600) } catch {}
     fs.renameSync(tmp, file)
   } catch (e) {
