@@ -10,6 +10,7 @@ import { running, codeVersion, startDetached, VOICE_SETUP } from './control.js'
 import { buildAssistant, buildParts } from './wire.js'
 import { runChecks, formatChecks } from './check.js'
 import { repair } from './repair.js'
+import { Learner } from '../learn/learner.js'
 
 process.umask(0o077)
 const P = assistantPaths()
@@ -59,6 +60,9 @@ const commands = {
   fix: async () => repair({ P, settings: loadSettings(P), rpc, parts: buildParts({ P, settings: loadSettings(P), onSettings }), onSettings, startVoice: () => startDetached(VOICE_SETUP, `${P.logs}/voice-setup.log`, { cwd: P.dir }) }),
 }
 const a = buildAssistant({ P, settings, rpc, log, onSettings, commands })
+// The learning loop: its night's work runs alongside the answers (started, not waited for).
+const learner = new Learner({ P, brain: a.brain, memory: a.memory, codex: buildParts({ P, settings, onSettings }).codex, settings, log })
+commands.learn = t => learner.command(t)
 log('daemon-start', { pid: process.pid, version })
 // Voice notes are on by default: fetch what they need in the background when it is missing.
 if (settings.voice.autoSetup && !buildParts({ P, settings, onSettings }).voice.ready().ok) startDetached(VOICE_SETUP, `${P.logs}/voice-setup.log`, { cwd: P.dir })
@@ -73,5 +77,6 @@ for (;;) {
   const s = loadSettings(P)
   if (!s.enabled) { log('daemon-stop', { reason: 'switched off' }); process.exit(0) }
   try { await a.tick() } catch (e) { log('tick-error', { err: redact(e.message) }); await sleep(5000) }
+  try { learner.idle({ say: t => a.say(t), busy: !!a.state.inflight || !!a.pending }) } catch (e) { log('learn-error', { err: e.message }) }
   await sleep(s.pollMs)
 }
