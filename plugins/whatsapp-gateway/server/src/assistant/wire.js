@@ -17,10 +17,10 @@ export function buildParts({ P, settings, onSettings = () => {} }) {
   const memory = new Memory(P)
   memory.ensure({ name: settings.name })
   const codex = findCodex({ settings })
+  const brain = new CodexBrain({ codex, settings, P, onSettings })
   return {
-    memory, codex,
-    brain: new CodexBrain({ codex, settings, P, onSettings }),
-    sheets: new Sheets({ P, drive: new DriveSheets({ P, settings, codex }) }),
+    memory, codex, brain,
+    sheets: new Sheets({ P, drive: new DriveSheets({ P, settings, codex, brain }) }),
     voice: new Voice({ P, settings, ffmpeg: gatewayFfmpeg(P) }),
   }
 }

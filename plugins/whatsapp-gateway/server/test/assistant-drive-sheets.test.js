@@ -14,10 +14,32 @@ const sc = data => ({ content: [{ type: 'text', text: JSON.stringify(data) }], s
 const event = tool => call(tool, {}, sc({}))
 const taskOf = input => JSON.parse(input.split('\n')[0].slice(MARKER.length))
 
-// A fake Google Sheet behind a fake Codex: it plays the connector calls a turn asks for.
+// A fake Google Sheet behind a fake Codex, shaped like Google: cells as rowData with
+// formattedValue, effectiveValue and effectiveFormat.numberFormat; trailing empty cells and rows
+// left out; an empty range has no rowData at all. Cells are given as text, or as raw cells.
+const EPOCH = Date.UTC(1899, 11, 30)
+const fmtDate = n => { const d = new Date(EPOCH + n * 86400000); return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}` }
+const asCell = v => (v && typeof v === 'object' ? v : v == null || v === '' ? {} : { formattedValue: String(v), effectiveValue: { stringValue: String(v) } })
+const fromWrite = c => {
+  const u = c.userEnteredValue
+  if (!u) return {}
+  if (u.stringValue != null) return asCell(u.stringValue)
+  const f = c.userEnteredFormat?.numberFormat
+  return { formattedValue: /^DATE/.test(f?.type || '') ? fmtDate(u.numberValue) : String(u.numberValue), effectiveValue: { numberValue: u.numberValue }, effectiveFormat: f ? { numberFormat: f } : undefined }
+}
+const textOf = c => c?.formattedValue ?? ''
+const trimRow = r => { const out = [...r]; while (out.length && !textOf(out.at(-1))) out.pop(); return out }
+function grid(rows, from, to, width) {
+  const part = rows.slice(from - 1, to).map(r => trimRow(r.slice(0, width)))
+  while (part.length && !part.at(-1).length) part.pop()
+  return part.length ? { rowData: part.map(r => ({ values: r })) } : {}
+}
+const parseRange = r => { const m = r.match(/!([A-Z]+)(\d+):([A-Z]+)(\d+)$/); return { from: Number(m[2]), to: Number(m[4]), width: m[3].charCodeAt(0) - 64 } }
+
 function fakeDrive({ headers = ['Date', 'Customer', 'Amount'], rows = [['28/12', 'Ravi', '4,250']], tamper = null, read = null } = {}) {
   const P = ensureFolders(assistantPaths(tmpHome()))
-  const sheet = { rows: [headers, ...rows] }
+  const sheet = { cells: [headers, ...rows].map(r => r.map(asCell)) }
+  Object.defineProperty(sheet, 'rows', { get: () => sheet.cells.map(r => r.map(textOf)) })
   const turns = []
   const run = async (cmd, args, opts) => {
     const t = taskOf(opts.input)
@@ -28,22 +50,78 @@ function fakeDrive({ headers = ['Date', 'Customer', 'Amount'], rows = [['28/12',
     if (t.op === 'read') events.push(call('get_spreadsheet_metadata', { spreadsheet_id: 'SHEETORDERS' }, sc({ spreadsheetId: 'SHEETORDERS' })))
     if (t.op === 'prepare') {
       events.push(call('get_spreadsheet_metadata', { spreadsheet_id: t.id }, sc({ spreadsheetId: t.id, sheets: [{ properties: { sheetId: 0, title: 'Notes' } }, { properties: { sheetId: 1234, title: 'Orders' } }] })))
-      events.push(call('get_spreadsheet_cells', { range: t.headerRange }, sc({ range: t.headerRange, values: [sheet.rows[0]] })))
-      events.push(call('get_spreadsheet_cells', { range: t.columnRange }, sc({ range: t.columnRange, values: sheet.rows.map(r => [r[0]]) })))
+      for (const range of [t.headerRange, t.columnRange]) {
+        const { from, to, width } = parseRange(range)
+        events.push(call('get_spreadsheet_cells', { spreadsheet_id: t.id, range }, sc({ range, ...grid(sheet.cells, from, to, width) })))
+      }
     }
     if (t.op === 'write') {
       let requests = t.requests
       if (tamper) requests = tamper(structuredClone(requests))
       events.push(call('batch_update_spreadsheet', { spreadsheet_id: t.id, requests }, sc({ replies: [{}] })))
-      for (const r of requests) if (r.appendCells) sheet.rows.push(r.appendCells.rows[0].values.map(c => c.userEnteredValue?.stringValue ?? ''))
-      const from = Number(t.readRange.match(/!A(\d+):/)[1])
-      events.push(call('get_spreadsheet_cells', { range: t.readRange }, sc({ range: t.readRange, values: sheet.rows.slice(from - 1, from + 5) })))
+      // appendCells goes after the last row with anything in any column.
+      for (const r of requests) if (r.appendCells) {
+        let end = sheet.cells.length
+        while (end > 1 && !sheet.cells[end - 1].some(textOf)) end--
+        sheet.cells.splice(end, 0, r.appendCells.rows[0].values.map(fromWrite))
+      }
+      const { from, to, width } = parseRange(t.readRange)
+      events.push(call('get_spreadsheet_cells', { spreadsheet_id: t.id, range: t.readRange }, sc({ range: t.readRange, ...grid(sheet.cells, from, to, width) })))
     }
     fs.writeFileSync(args[args.indexOf('--output-last-message') + 1], JSON.stringify(answer))
     return { code: 0, stdout: events.join('\n'), stderr: '' }
   }
   return { d: new DriveSheets({ P, settings: structuredClone(SETTINGS_DEFAULTS), codex: { command: 'codex', prefix: [] }, run }), turns, sheet }
 }
+
+const num = (n, type = 'NUMBER', pattern) => ({ formattedValue: String(n), effectiveValue: { numberValue: n }, effectiveFormat: { numberFormat: { type, ...(pattern ? { pattern } : {}) } } })
+
+test('the end of the data is found from every column, so an empty column A still confirms the row', async () => {
+  const rows = [['28-12-2026', 'Tea', '40'], ...Array.from({ length: 10 }, (_, i) => ['', `Item ${i}`, '10'])]
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Amount'], rows })
+  const r = await f.d.append(SHEET, 'Orders', { Item: 'Sugar', Amount: '55' })
+  assert.equal(r.row, 13)
+  assert.deepEqual(f.sheet.rows.at(-1), ['', 'Sugar', '55'])
+  assert.equal(f.sheet.rows.length, 13, 'written once')
+})
+
+test('two columns with the same name: nothing written, the name is said', async () => {
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Amount', 'amount'] })
+  await assert.rejects(f.d.append(SHEET, 'Orders', { Amount: '10' }), /two columns in row 1 are called "Amount".*nothing was written/)
+  assert.equal(f.turns.filter(t => t.t.op === 'write').length, 0)
+  // Names match without regard to case.
+  const g = fakeDrive()
+  await g.d.append(SHEET, 'Orders', { customer: 'Asha', AMOUNT: '5' })
+  assert.deepEqual(g.sheet.rows.at(-1), ['', 'Asha', '5'])
+})
+
+test('each cell in the kind its column holds: numbers and dates stay numbers and dates', async () => {
+  const D = (n, s) => ({ ...num(n, 'DATE', 'dd-mm-yyyy'), formattedValue: s })
+  const rows = [[D(46383, '27-12-2026'), 'Tea', num(2), num(40)], [D(46383, '27-12-2026'), 'Milk', num(1), num(60)]]
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Qty', 'Amount'], rows })
+  const r = await f.d.append(SHEET, 'Orders', { Date: '28/12/2026', Item: '=SUM(A1)', Qty: '20', Amount: '₹4,250' })
+  const last = f.sheet.cells.at(-1)
+  assert.equal(last[0].effectiveValue.numberValue, 46384)
+  assert.equal(last[0].effectiveFormat.numberFormat.pattern, 'dd-mm-yyyy', "the column's own date format")
+  assert.deepEqual(last[1].effectiveValue, { stringValue: '=SUM(A1)' }, 'never a formula')
+  assert.equal(last[2].effectiveValue.numberValue, 20)
+  assert.equal(last[3].effectiveValue.numberValue, 4250)
+  assert.deepEqual(r.readBack, { Date: '28-12-2026', Item: '=SUM(A1)', Qty: '20', Amount: '4250' })
+  const g = fakeDrive({ headers: ['Date', 'Item', 'Qty', 'Amount'], rows })
+  await g.d.append(SHEET, 'Orders', { Date: '2026-12-28', Amount: '4,250 approx', Qty: '-5' })
+  assert.equal(g.sheet.cells.at(-1)[0].effectiveValue.numberValue, 46384)
+  assert.deepEqual(g.sheet.cells.at(-1)[3].effectiveValue, { stringValue: '4,250 approx' }, 'not a clean number: text')
+  assert.equal(g.sheet.cells.at(-1)[2].effectiveValue.numberValue, -5)
+  // A new, empty tab: an amount becomes a number; phone, pin and a leading zero stay text.
+  const e = fakeDrive({ headers: ['Mobile', 'Pin', 'Code', 'Amount'], rows: [] })
+  await e.d.append(SHEET, 'Orders', { Mobile: '9876543210', Pin: '110001', Code: '0042', Amount: '1600' })
+  assert.deepEqual(e.sheet.cells.at(-1).map(c => Object.keys(c.effectiveValue)[0]), ['stringValue', 'stringValue', 'stringValue', 'numberValue'])
+})
+
+test('a write turn that did something else: the owner hears the sheet may have changed', async () => {
+  const f = fakeDrive({ tamper: rq => [...rq, { deleteSheet: { sheetId: 0 } }] })
+  await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Asha' }), /may have changed; please look at https:\/\/docs\.google\.com/)
+})
 
 test('each sheet turn: shell, web search and other apps off; only the tools it needs are approved', () => {
   const a = driveArgs({ turnDir: '/t', schemaFile: '/t/s.json', outFile: '/t/o.json', model: 'm', effort: 'low', approve: ['batch_update_spreadsheet', 'get_spreadsheet_cells'] })
@@ -166,6 +244,42 @@ test('the move: a trashed or deleted sheet is skipped and named; it stops only w
   assert.equal((await reachOldSheets(plan, by(id => (id === 'SHEETOLD' ? notFound : good)))).ok, true, 'an older sheet not found is skipped')
   const r4 = await reachOldSheets(plan, by(() => trashedOld))
   assert.match(r4.why, /none of its sheets opens/)
+  // Two sheets named in the same newest file: one not found, the other opens, so the move goes on
+  // and names both. Neither opens: it stops and shows the links.
+  const SECOND = 'https://docs.google.com/spreadsheets/d/SHEETSTOCK/edit'
+  fs.writeFileSync(`${dir}/settings.json`, JSON.stringify({ sheet: NOW, stock: SECOND }))
+  const both = [{ ...plan[0], found: { sheets: [...plan[0].found.sheets, { link: SECOND, tabs: [] }] } }]
+  const stock = { ...good, sheet: { id: 'SHEETSTOCK', name: 'Stock', url: SECOND, trashed: false } }
+  const r6 = await reachOldSheets(both, by(id => (id === 'SHEETORDERS' ? notFound : id === 'SHEETSTOCK' ? stock : trashedOld)))
+  assert.equal(r6.ok, true)
+  assert.deepEqual(r6.reached.map(x => x.id), ['SHEETSTOCK'])
+  assert.ok(r6.skipped.some(x => x.link === NOW && /not found/.test(x.why)))
+  const r7 = await reachOldSheets(both, by(id => (id === 'SHEETOLD' ? good : notFound)))
+  assert.equal(r7.ok, false)
+  assert.ok(r7.why.includes(NOW) && r7.why.includes(SECOND), 'the links are in the line')
+  fs.writeFileSync(`${dir}/settings.json`, JSON.stringify({ sheet: NOW }))
+  // The sheet in use opens, but its tab cannot be read the way a row needs: the move stops.
+  const odd = fakeDrive({ read: t => ({ answer: t.sheet.id === 'SHEETOLD' ? trashedOld : good }) })
+  const realRun = odd.d.run
+  odd.d.run = async (c, a, o) => (taskOf(o.input).op === 'prepare' ? { code: 0, stdout: call('get_spreadsheet_metadata', {}, sc({})), stderr: '' } : realRun(c, a, o))
+  const r8 = await reachOldSheets(plan, odd.d)
+  assert.equal(r8.ok, false)
+  assert.match(r8.why, /could not read its tab "Orders"/)
   const elsewhere = await reachOldSheets([{ ...plan[0], found: { sheets: [{ link: NOW, tabs: [] }] } }], by(() => ({ ...good, sheet: { id: 'OTHER', name: 'x', url: 'u', trashed: false } })))
   assert.match(elsewhere.why, /opened as another file/)
+})
+
+test('sheet turns handle an older Codex as the brain does: an unknown flag is dropped and the turn runs again', async () => {
+  const f = fakeDrive()
+  const realRun = f.d.run
+  let first = true
+  f.d.run = async (c, a, o) => {
+    if (first && a.includes('--ignore-rules')) { first = false; return { code: 2, stdout: '', stderr: "error: unexpected argument '--ignore-rules' found" } }
+    return realRun(c, a, o)
+  }
+  const r = await f.d.append(SHEET, 'Orders', { Customer: 'Asha' })
+  assert.equal(r.row, 3)
+  assert.ok(f.d.settings.codexDroppedFlags.includes('--ignore-rules'))
+  f.d.run = async () => ({ code: 2, stdout: '', stderr: "error: unexpected argument '--sandbox' found" })
+  await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Asha' }), /too old/)
 })

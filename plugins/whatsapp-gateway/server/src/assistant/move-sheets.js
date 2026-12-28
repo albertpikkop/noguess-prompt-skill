@@ -1,7 +1,7 @@
 // Before the move: the sheets the old assistant used are opened through Google Drive in Codex, one
 // read each. A sheet in the trash or no longer there is skipped, never used, and named. The move
 // stops (nothing changes, the old assistant keeps answering) when no working sheet is left, or
-// when the sheet it used most recently does not open.
+// when no sheet named in its newest file opens.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -32,24 +32,46 @@ export function lastUsed(dir, id, { maxFiles = 2000 } = {}) {
   return newest
 }
 
+// The sheets in use: those named in the newest file that names a sheet not in the trash. One of
+// them must open (and pass the same read a real row does), or the move stops; a "not found" there
+// most likely means Codex is signed in to another Google account. Older sheets that fail are
+// skipped and named.
 export async function reachOldSheets(plan, drive) {
   const wanted = plan.flatMap(a => (a.found?.sheets || []).map(s => ({ link: s.link, id: idOf(s.link), used: lastUsed(a.dir, idOf(s.link)) })))
     .sort((x, y) => y.used - x.used) // the most recently used first
   const reached = []
   const skipped = []
-  for (const [i, w] of wanted.entries()) {
+  const tried = []
+  for (const w of wanted) {
     try {
       const info = await drive.read({ id: w.id, url: w.link })
       if (w.id && info.id !== w.id) throw new Error(`it opened as another file ("${info.name}")`)
-      reached.push(info)
+      tried.push({ w, info })
     } catch (e) {
-      // A trashed sheet is skipped. One "not found" is skipped too, except the sheet used last:
-      // that more likely means Codex is signed in to another Google account.
-      if (e.gone === 'trashed' || (e.gone && i > 0)) { skipped.push({ link: w.link, why: e.message }); continue }
-      if (i === 0) return { ok: false, reached, skipped, why: `I could not open the sheet it used last, ${w.link}, through Google Drive in Codex: ${e.message}` }
-      skipped.push({ link: w.link, why: e.message })
+      tried.push({ w, error: e })
     }
   }
-  if (wanted.length && !reached.length) return { ok: false, reached, skipped, why: `none of its sheets opens through Google Drive in Codex (${skipped.map(s => s.why).join('; ')})` }
+  // The group in use: the newest "used" time among sheets that are not in the trash.
+  const live = tried.filter(t => t.error?.gone !== 'trashed')
+  const inUse = live.length ? live.filter(t => t.w.used === live[0].w.used) : []
+  for (const t of tried) {
+    if (t.info) reached.push(t.info)
+    else if (!inUse.includes(t)) skipped.push({ link: t.w.link, why: t.error.message })
+  }
+  if (inUse.length && !inUse.some(t => t.info)) {
+    const links = inUse.map(t => `${t.w.link} (${t.error.message})`).join('; ')
+    return { ok: false, reached, skipped, why: `I could not open the sheet it used last through Google Drive in Codex: ${links}` }
+  }
+  for (const t of inUse.filter(x => x.error)) skipped.push({ link: t.w.link, why: t.error.message })
+  if (wanted.length && !reached.length) return { ok: false, reached, skipped, why: `none of its sheets opens through Google Drive in Codex (${skipped.map(x => x.why).join('; ')})` }
+  // The same read-only step a real row takes, on the sheet in use, so a connector that answers in
+  // another shape stops the move here and not at the first row.
+  const first = inUse.find(t => t.info)?.info || reached[0]
+  const tab = first?.tabs?.find(x => x.headers?.some(Boolean))
+  if (first && tab && drive.prepare) {
+    try { await drive.prepare(first, tab.name) } catch (e) {
+      return { ok: false, reached, skipped, why: `I opened ${first.url || first.name} but could not read its tab "${tab.name}" the way a new row needs: ${e.message}` }
+    }
+  }
   return { ok: true, reached, skipped, why: null }
 }
