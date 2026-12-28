@@ -50,8 +50,8 @@ function fakeDrive({ headers = ['Date', 'Customer', 'Amount'], rows = [['28/12',
     if (t.op === 'read') answer = read ? read(t).answer : { ...answer, sheet: { id: 'SHEETORDERS', name: 'Orders Dec', url: SHEET.url, trashed: false }, tabs: [{ name: 'Orders', headers }], tools: ['get_spreadsheet_metadata', 'batch_update_spreadsheet'] }
     if (t.op === 'read') events.push(call('get_spreadsheet_metadata', { spreadsheet_id: 'SHEETORDERS' }, sc({ spreadsheetId: 'SHEETORDERS' })))
     if (t.op === 'prepare') {
-      events.push(call('get_spreadsheet_metadata', { spreadsheet_id: t.id }, sc({ spreadsheetId: t.id, sheets: [{ properties: { sheetId: 0, title: 'Notes' } }, { properties: { sheetId: 1234, title: 'Orders' } }] })))
-      for (const range of [t.headerRange, t.columnRange]) {
+      events.push(call('get_spreadsheet_metadata', { spreadsheet_id: t.id }, sc({ spreadsheetId: t.id, sheets: [{ properties: { sheetId: 0, title: 'Notes' } }, { properties: { sheetId: 1234, title: 'Orders', gridProperties: { rowCount: Math.max(1000, sheet.cells.length) } } }] })))
+      for (const range of [t.headerRange, t.columnRange, t.belowRange].filter(Boolean)) {
         const { from, to, width } = parseRange(range)
         events.push(call('get_spreadsheet_cells', { spreadsheet_id: t.id, range }, sc({ range, ...grid(sheet.cells, from, to, width) })))
       }
@@ -150,7 +150,7 @@ test('a row is written only as built, into the right tab, and read back from the
   const r = await f.d.append(SHEET, 'Orders', { Customer: 'Sunita', Amount: '1,600', Date: '28/12' })
   assert.deepEqual(r, { row: 3, checked: true, readBack: { Date: '28/12', Customer: 'Sunita', Amount: '1,600' } })
   assert.deepEqual(f.sheet.rows.at(-1), ['28/12', 'Sunita', '1,600'])
-  assert.equal(f.turns[1].t.requests[0].appendCells.sheetId, 1234, 'the Orders tab, not the first tab')
+  assert.equal(f.turns.find(t => t.t.op === 'write').t.requests[0].appendCells.sheetId, 1234, 'the Orders tab, not the first tab')
   for (const turn of f.turns) assert.ok(!/Ravi/.test(turn.input), 'no other rows or chat in the prompt')
   // Columns moved since the move: row 1 is read again, so values follow the sheet as it is now.
   const moved = fakeDrive({ headers: ['Customer', 'Date', 'Amount'] })
@@ -166,7 +166,7 @@ test('a changed write, a write to another file, an extra delete or a wrong read-
   ]) {
     const f = fakeDrive({ tamper })
     await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Sunita', Amount: '1,600', Date: '28/12' }), e => why.test(e.message) && /please look at https:\/\/docs\.google\.com/.test(e.message))
-    assert.equal(f.turns.length, 2, 'no second write')
+    assert.equal(f.turns.filter(t => t.t.op === 'write').length, 1, 'no second write')
   }
 })
 
@@ -320,17 +320,40 @@ test('a big tab is read whole once, in blocks; after that only a window around t
   const r = await f.d.append(SHEET, 'Orders', { Item: 'x', Amount: '5' })
   assert.equal(r.row, 452)
   const firstRanges = f.turns.filter(t => t.t.op === 'prepare').map(t => t.t.columnRange)
-  assert.deepEqual(firstRanges, ["'Orders'!A2:Z201", "'Orders'!A202:Z401", "'Orders'!A402:Z601"])
+  assert.deepEqual(firstRanges, ["'Orders'!A2:Z201", "'Orders'!A202:Z401", "'Orders'!A402:Z601", "'Orders'!A452:Z1000"], 'then everything below the end, once')
   f.turns.length = 0
   const r2 = await f.d.append(SHEET, 'Orders', { Item: 'y', Amount: '6' })
   assert.equal(r2.row, 453)
-  assert.deepEqual(f.turns.filter(t => t.t.op === 'prepare').map(t => t.t.columnRange), ["'Orders'!A449:Z502"], 'one small window')
+  assert.deepEqual(f.turns.filter(t => t.t.op === 'prepare').map(t => [t.t.columnRange, t.t.belowRange]), [["'Orders'!A449:Z502", "'Orders'!A503:Z1000"]], 'one small window and the rest below, in one turn')
   // Rows removed by hand since: the kept end is no longer the end, so the tab is read whole again.
   f.sheet.cells.splice(400, 30)
   f.turns.length = 0
   const r3 = await f.d.append(SHEET, 'Orders', { Item: 'z', Amount: '7' })
   assert.equal(r3.row, 424)
-  assert.equal(f.turns.filter(t => t.t.op === 'prepare').length, 4)
+  assert.equal(f.turns.filter(t => t.t.op === 'prepare').length, 5)
+})
+
+test('a total far below the list: rows go under it, are confirmed there, and the owner is told before the yes', async () => {
+  const rows = [['Tea', num(40)], ['Milk', num(60)], ...Array.from({ length: 30 }, () => []), ['Total', num(100)]]
+  const f = fakeDrive({ headers: ['Item', 'Amount'], rows })
+  const r = await f.d.append(SHEET, 'Orders', { Item: 'Sugar', Amount: '55' })
+  assert.equal(r.row, 35, 'under the total, where Google puts it, and confirmed')
+  assert.equal(f.d.gapOf('SHEETORDERS', 'Orders'), 34)
+  assert.equal(f.sheet.rows.length, 35)
+  // A blank row exactly at the end of a 200-row block: the data below still counts.
+  const big = [...Array.from({ length: 199 }, (_, i) => [String(i), num(i)]), [], ['after', num(1)]]
+  const g = fakeDrive({ headers: ['Item', 'Amount'], rows: big })
+  assert.equal((await g.d.append(SHEET, 'Orders', { Item: 'x', Amount: '2' })).row, 203)
+})
+
+test('the kind found in the whole read is kept; Card, Cash, UPI or Paid amounts are numbers', async () => {
+  const f = fakeDrive({ headers: ['Item', 'Card', 'Cash'], rows: [['Tea', num(40), num(10)]] })
+  await f.d.append(SHEET, 'Orders', { Item: 'Milk', Card: '1,600' })
+  assert.equal(f.sheet.cells.at(-1)[1].effectiveValue.numberValue, 1600)
+  // Rows far apart: the window sees only Item, the Cash kind from the whole read is used.
+  const e = fakeDrive({ headers: ['Item', 'UPI', 'Paid'], rows: [] })
+  await e.d.append(SHEET, 'Orders', { Item: 'Tea', UPI: '1,600', Paid: '200' })
+  assert.deepEqual(e.sheet.cells.at(-1).map(c => Object.keys(c.effectiveValue)[0]), ['stringValue', 'numberValue', 'numberValue'])
 })
 
 test('plain text cells without a kind: a clean amount and a clear date still go in as a number and a date', async () => {
@@ -377,6 +400,8 @@ test('a date with no year gets this year before the yes; 4,250/- is 4250', () =>
   assert.equal(withYear('Date', '28/12', now), '28/12/2026')
   assert.equal(withYear('Item', '1/2', now), '1/2', 'only in a date column')
   assert.equal(withYear('Date', '28/12/2025', now), '28/12/2025')
+  assert.equal(withYear('Date', '31/12', new Date('2027-01-03T10:00:00')), '31/12/2026', 'early January: the year before')
+  assert.equal(withYear('Date', '2/1', new Date('2026-12-30T10:00:00')), '2/1/2027', 'late December: the year after')
   assert.equal(cleanNumber('4,250/-'), 4250)
   assert.equal(cleanNumber('Rs 1,60,000'), 160000)
 })
