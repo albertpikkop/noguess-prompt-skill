@@ -173,6 +173,7 @@ function startDetached({ script, outLog, log }) {
   let psError = ''
   if (process.platform === 'win32') {
     const j = judgeWindowsStart(spawnSync(plan.command, plan.args, plan.options))
+    if (j.wait) log(`${j.error}; waiting for the service to answer.\n`)
     if (j.started || j.wait) return state
     psError = j.error
     log(`Could not start the service through PowerShell (${psError}); starting it directly.\n`)
