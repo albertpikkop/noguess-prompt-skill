@@ -30,6 +30,7 @@ New-Item -ItemType Directory -Force -Path $userHome, $served | Out-Null
 # A real branch, as on GitHub: CI checks out a detached commit, which a bare clone would copy.
 Invoke-Git @('init', '--quiet', '--bare', $bare) | Out-Null
 Invoke-Git @('-C', $bare, 'symbolic-ref', 'HEAD', 'refs/heads/main') | Out-Null
+Invoke-Git @('-C', $bare, 'config', 'receive.shallowUpdate', 'true') | Out-Null   # CI checks out with depth 1
 Invoke-Git @('-C', $NewSrc, 'push', '--quiet', $bare, 'HEAD:refs/heads/main') | Out-Null
 Copy-Item (Join-Path $NewSrc 'plugins/whatsapp-gateway/install.ps1') (Join-Path $served 'install.ps1')
 $port = Get-Random -Minimum 20000 -Maximum 40000
