@@ -15,7 +15,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 function node(args, { env = process.env, timeout = 600000 } = {}) {
   const r = spawnSync(process.execPath, args, { env, encoding: 'utf8', windowsHide: true, timeout, cwd: path.dirname(process.execPath) })
-  return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim().split(/\r?\n/).slice(-4).join(' ').slice(0, 400) }
+  const full = `${r.stdout || ''}${r.stderr || ''}`
+  return { ok: r.status === 0, full, out: full.trim().split(/\r?\n/).slice(-4).join(' ').slice(0, 400) }
 }
 
 export function realOps({ home, log = () => {} }) {
@@ -46,6 +47,12 @@ export function realOps({ home, log = () => {} }) {
       if (r.body.error) throw new Error(r.body.error)
       const b = r.body.result || {}
       return { linked: !!b.linked, state: b.state || null, sending: !!b.sending?.enabled }
+    },
+    // How many parts of "check yourself" pass (quick: no Codex answer), from the launcher as it is
+    // now; -1 when the check itself does not run.
+    quickCheck: () => {
+      const r = node([path.join(launcher, 'bin', 'wa-assistant.js'), 'check', '--quick'], { env, timeout: 120000 })
+      return /Every part works|attention/.test(r.full) ? (r.full.match(/✅/g) || []).length : -1
     },
     restartService: () => node([path.join(launcher, 'bin', 'wa-gateway.js'), 'restart'], { env, timeout: 300000 }),
     // The new version's packages, installed next to the running one before anything is swapped.

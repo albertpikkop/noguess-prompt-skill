@@ -48,7 +48,7 @@ test('old to new with the assistant running: swapped, checked, one line, nothing
   assert.equal((await run(h, releaseFiles([NEW]), { forced: true })).result, 'latest')
 })
 
-for (const what of ['assistant', 'service', 'sending']) {
+for (const what of ['assistant', 'service', 'sending', 'check']) {
   test(`a release that breaks the ${what} goes back by itself and is not tried again`, async () => {
     const h = setup()
     const bad = rel('9.2.0', { edit: breaking(what) })
@@ -74,11 +74,52 @@ test('asked with "update yourself", a broken release is reported in one line', a
   assert.equal(loadUpdate(h.U).notice, SAY.wentBack('9.2.0', '9.0.0'))
 })
 
-test('WhatsApp not connecting again goes back, but the release is tried again later (not its fault)', async () => {
+test('WhatsApp not connecting again goes back; tried once more later, then skipped', async () => {
   const h = setup()
-  const r = await run(h, releaseFiles([rel('9.2.0', { edit: breaking('link') })]))
-  assert.equal(r.result, 'rolled-back')
+  const files = releaseFiles([rel('9.2.0', { edit: breaking('link') })])
+  assert.equal((await run(h, files)).result, 'rolled-back')
   assert.deepEqual(loadUpdate(h.U).refused, [])
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, files)).result, 'rolled-back')
+  assert.deepEqual(loadUpdate(h.U).refused, ['9.2.0'])
+})
+
+test('a folder held open during the swap: back to the old version, tried again later', async () => {
+  const h = setup()
+  const staged = h.U.staged('9.1.0')
+  // The staged folder cannot be moved into place (it is replaced by a file just before).
+  const orig = h.ops.stopAssistant
+  h.ops.stopAssistant = async () => { await orig(); if (fs.existsSync(path.join(staged, 'server'))) { fs.rmSync(path.join(staged, 'server'), { recursive: true }); fs.writeFileSync(path.join(staged, 'server'), 'x') } }
+  const r = await run(h, releaseFiles([NEW]))
+  h.ops.stopAssistant = orig
+  assert.equal(r.result, 'rolled-back', JSON.stringify(r))
+  assert.equal(version(h.launcher), '9.0.0')
+  assert.equal(h.ops.w.asst?.version, '9.0.0-id')
+  assert.deepEqual(loadUpdate(h.U).refused, [])
+})
+
+test('the owner started chatting during the download: nothing is swapped', async () => {
+  const h = setup()
+  const orig = h.ops.prepareApp
+  h.ops.prepareApp = s => { h.ops.w.busy = true; return orig(s) }
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'busy')
+  assert.equal(version(h.launcher), '9.0.0')
+  assert.equal(loadUpdate(h.U).lastLook, null)
+})
+
+test('the install line run by hand after a cut: the leftover journal does not undo it', async () => {
+  const h = setup()
+  saveUpdate(h.U, { journal: { phase: 'checking', from: '8.0.0', to: '8.1.0', pid: 999999, at: new Date().toISOString(), before: { service: true, assistant: true } } })
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'updated')
+})
+
+test('a state file damaged by a power cut: the copy from the save before is used', async () => {
+  const h = setup()
+  saveUpdate(h.U, { auto: false })
+  saveUpdate(h.U, { refused: ['9.9.9'] })
+  fs.writeFileSync(h.U.state, '{"auto": tr')
+  const st = loadUpdate(h.U)
+  assert.equal(st.auto, false)
 })
 
 test('a bad signature, another key, or a replayed older signed release is refused; nothing changes', async () => {

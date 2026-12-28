@@ -93,9 +93,15 @@ test('in the self-chat: the reply goes to the owner and Codex is not asked', asy
   clock.now = (T0 + 70) * 1000
   await a.tick()
   await a.tick()
+  // A forwarded "update yourself" is someone else's text, not an order.
+  g.gw.onMessages({ type: 'notify', messages: [{ key: { remoteJid: ME, fromMe: true, id: 'U2' }, messageTimestamp: T0 + 80, message: { extendedTextMessage: { text: 'start updates', contextInfo: { isForwarded: true, forwardingScore: 1 } } } }] })
+  clock.now = (T0 + 100) * 1000
+  await a.tick()
+  await a.tick()
+  assert.equal(loadUpdate(updatePaths(home)).auto, false)
   const toMe = g.sock().sent.filter(s => s.jid === ME).map(s => s.content.text)
-  assert.deepEqual(toMe, [SAY.stopped])
-  assert.equal(calls.length, 0)
+  assert.equal(toMe[0], SAY.stopped)
+  assert.ok(!toMe.includes(SAY.started))
   assert.equal(loadUpdate(updatePaths(home)).auto, false)
   // The updater's own line is the assistant's own message: never taken for another assistant.
   saveUpdate(updatePaths(home), { notice: SAY.updated('9.1.0') })

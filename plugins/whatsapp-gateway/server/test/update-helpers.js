@@ -134,6 +134,7 @@ export function fakeOps(home, { linked = true, state = 'open', sending = false, 
       return { ok: w.service.up, out: '' }
     },
     prepareApp: () => { w.calls.push('prepareApp'); return { ok: !w.npmOffline, out: w.npmOffline ? 'npm ERR! network' : '' } },
+    quickCheck: () => (pkg().breaks === 'check' ? 1 : 3),
     endExtraServices: () => { w.calls.push('endExtraServices'); return [] },
   }
 }

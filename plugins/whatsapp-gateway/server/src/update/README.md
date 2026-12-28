@@ -22,13 +22,15 @@ assistant does it, in this folder's code.
   changes); then a journal is written, the assistant stopped, the launcher folder swapped by two
   renames (the old one kept in `.update/launcher.prev`), the Codex skill copied, the service
   restarted and checked (new version answers, still linked, reconnects when it was connected,
-  sending switch unchanged), then the assistant started and checked (runs the new code and
-  keeps its heartbeat). Exactly one service process is left running.
-- Any failed check: the old launcher and skill go back, the old service and assistant start
-  again. A daily try that failed says nothing; after "update yourself" it says what happened.
+  sending switch unchanged), then the assistant started and checked (runs the new code, keeps
+  its heartbeat, and passes at least every part of "check yourself" the old version passed). Exactly one service process is left running.
+- Any failed check, or a step that fails (a folder held open on Windows): the old launcher and
+  skill go back, the old service and assistant start again. The owner is checked once more for
+  chatting right before the swap. A daily try that failed says nothing; after "update yourself" it says what happened.
 - Computer off halfway: the journal says where it was; at the next login the assistant starts,
-  sees the journal and goes back to the old version. After two cuts during the same release it
-  skips that release.
+  sees the journal and goes back to the old version. A release that fails twice for a reason that
+  may not be its own (power cut, WhatsApp not reconnecting) is skipped from then on. If the
+  install line was run by hand in between, the journal is dropped and nothing is undone.
 - It never touches settings, memory, sheets, the link, history, `config.json` or Codex's
   `config.toml`, never switches sending on, needs no administrator rights and no approval in
   Codex.
@@ -46,7 +48,8 @@ One-time setup, on your own computer, outside the repo checkout for the private 
 
 ```
 node plugins/whatsapp-gateway/server/src/update/release-cli.js keygen ~/wa-gateway-release.key
-gh secret set WA_GATEWAY_RELEASE_KEY --repo albertpikkop/noguess-prompt-skill < ~/wa-gateway-release.key
+gh api -X PUT repos/albertpikkop/noguess-prompt-skill/environments/wa-gateway-release
+gh secret set WA_GATEWAY_RELEASE_KEY --env wa-gateway-release --repo albertpikkop/noguess-prompt-skill < ~/wa-gateway-release.key
 rm ~/wa-gateway-release.key      # or keep it in your password manager; never in the repo
 git add plugins/whatsapp-gateway/server/src/update/release-key.pem && git commit -m "chore: release key for self-update"
 ```
@@ -62,4 +65,5 @@ git tag wa-gateway-v0.3.0 && git push origin wa-gateway-v0.3.0
 ```
 
 The `wa-gateway-release` workflow checks that the tag is on main and matches `package.json`,
-runs the tests, signs, and publishes the release. Assistants pick it up within a day.
+runs the tests, then signs in a separate job that installs no packages, and publishes the
+release. Assistants pick it up within a day.

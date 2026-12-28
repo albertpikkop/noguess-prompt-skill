@@ -24,11 +24,15 @@ export function updatePaths(home = gatewayHome()) {
 
 export const EMPTY = Object.freeze({ auto: true, told: false, lastLook: null, floor: null, refused: [], interrupted: {}, journal: null, notice: null, requested: null, last: null })
 
+// A file a power cut damaged: the copy from the save before is used.
 export function loadUpdate(U) {
-  try {
-    const s = JSON.parse(fs.readFileSync(U.state, 'utf8'))
-    return s && typeof s === 'object' ? { ...EMPTY, ...s } : { ...EMPTY }
-  } catch { return { ...EMPTY } }
+  for (const f of [U.state, `${U.state}.bak`]) {
+    try {
+      const s = JSON.parse(fs.readFileSync(f, 'utf8'))
+      if (s && typeof s === 'object') return { ...EMPTY, ...s }
+    } catch {}
+  }
+  return { ...EMPTY }
 }
 
 // Returns the new state with `change` applied and saved (a function gets the current state).
@@ -36,6 +40,7 @@ export function saveUpdate(U, change) {
   const cur = loadUpdate(U)
   const next = { ...cur, ...(typeof change === 'function' ? change(cur) : change) }
   ensurePrivateDir(U.dir)
+  writePrivateFile(`${U.state}.bak`, JSON.stringify(cur, null, 2) + '\n')
   writePrivateFile(U.state, JSON.stringify(next, null, 2) + '\n')
   return next
 }
@@ -55,7 +60,8 @@ export function alive(pid) {
   try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' }
 }
 
-// One updater at a time. A lock whose process is gone, or older than 30 minutes, is taken over.
+// One updater at a time. The holder touches the lock every minute; a lock whose process is gone,
+// or untouched for six hours (a number Windows gave to another program), is taken over.
 export function takeLock(U, pid = process.pid) {
   ensurePrivateDir(U.dir)
   for (let i = 0; i < 2; i++) {
@@ -63,12 +69,14 @@ export function takeLock(U, pid = process.pid) {
       if (e.code !== 'EEXIST') throw e
       let holder = 0, age = 0
       try { holder = Number(fs.readFileSync(U.lock, 'utf8')); age = Date.now() - fs.statSync(U.lock).mtimeMs } catch {}
-      if (alive(holder) && age < 30 * 60 * 1000) return false
+      if (alive(holder) && age < 6 * 60 * 60 * 1000) return false
       fs.rmSync(U.lock, { force: true })
     }
   }
   return false
 }
+
+export function touchLock(U) { try { const t = new Date(); fs.utimesSync(U.lock, t, t) } catch {} }
 
 export function dropLock(U, pid = process.pid) {
   try { if (Number(fs.readFileSync(U.lock, 'utf8')) === pid) fs.rmSync(U.lock, { force: true }) } catch {}

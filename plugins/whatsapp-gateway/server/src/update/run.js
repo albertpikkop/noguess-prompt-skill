@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gatewayHome } from '../../lib/paths.js'
 import { markOwned, removeOwned } from '../../lib/owned.js'
-import { updatePaths, loadUpdate, saveUpdate, updateLog, takeLock, dropLock } from './store.js'
+import { updatePaths, loadUpdate, saveUpdate, updateLog, takeLock, dropLock, touchLock } from './store.js'
 import { shippedKey, verifyEnvelope, acceptable, checkBundle, unpackBundle, versionOfPlugin } from './release.js'
 import { sourceConfig, findRelease, safeFetch, envelopeUrl, bundleUrl } from './source.js'
 import { maxVersion } from './semver.js'
@@ -29,6 +29,13 @@ function installedVersion(U) {
 export async function recover({ U, ops, waits }) {
   const j = loadUpdate(U).journal
   if (!j) return null
+  // The install line was run by hand since: what is there now is neither version. Leave it.
+  const now = installedVersion(U)
+  if (now && now !== j.from && now !== j.to) {
+    ops.log('recover-skip', { now, from: j.from, to: j.to })
+    saveUpdate(U, { journal: null })
+    return null
+  }
   ops.log('recover', { phase: j.phase, from: j.from, to: j.to })
   return rollback({ U, ops, waits, reason: 'interrupted', transient: true })
 }
@@ -94,10 +101,17 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     tell(SAY.notNow)
     return { result: 'prepare-failed' }
   }
+  // Downloads and packages can take minutes: the owner may have started chatting meanwhile.
+  if (!(await waitIdle(ops, forced))) {
+    fs.rmSync(staged, { recursive: true, force: true })
+    saveUpdate(U, { lastLook: null })
+    return { result: 'busy' }
+  }
   let before
   try {
     const s = await ops.status()
-    before = { service: true, assistant: ops.assistantOn(), linked: s.linked, state: s.state, sending: s.sending }
+    const assistant = ops.assistantOn()
+    before = { service: true, assistant, linked: s.linked, state: s.state, sending: s.sending, checks: assistant ? ops.quickCheck() : null }
   } catch (e) {
     fs.rmSync(staged, { recursive: true, force: true })
     return { result: 'no-service', why: e.message }
@@ -110,6 +124,8 @@ export async function runUpdate({ home = gatewayHome(), forced = false, env = pr
   const log = updateLog(U)
   const o = ops || realOps({ home, log })
   if (!takeLock(U)) return { result: 'already-running' }
+  const fresh = setInterval(() => touchLock(U), 60000)
+  fresh.unref()
   try {
     const rec = await recover({ U, ops: o, waits })
     if (rec) return rec
@@ -120,7 +136,7 @@ export async function runUpdate({ home = gatewayHome(), forced = false, env = pr
   } catch (e) {
     log('error', { err: e.message })
     return { result: 'error', why: e.message }
-  } finally { dropLock(U) }
+  } finally { clearInterval(fresh); dropLock(U) }
 }
 
 const isMain = () => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false } }

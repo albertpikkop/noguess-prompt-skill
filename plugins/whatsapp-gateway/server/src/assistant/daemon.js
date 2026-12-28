@@ -61,7 +61,7 @@ const commands = {
 }
 const a = buildAssistant({ P, settings, rpc, log, onSettings, commands })
 // Self-update: once a day while the owner is not chatting, and "update yourself" / "stop updates".
-const updates = startUpdates({ P, log, say: t => a.say(t), busy: () => !!(a.state.inflight || a.pending) })
+const updates = startUpdates({ P, log, say: t => a.say(t), busy: () => !!(a.state.inflight || (a.pending && Date.now() - a.pending.at < 30 * 60 * 1000)) })
 commands.text = t => updates.command(t)
 log('daemon-start', { pid: process.pid, version })
 // Voice notes are on by default: fetch what they need in the background when it is missing.
