@@ -1,4 +1,4 @@
-// The gateway service proper, loaded by src/service.js once it holds the one-service lock.
+// The gateway service proper, loaded by src/service.js (which catches any failure to start).
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -18,6 +18,18 @@ for (const d of [P.home, P.logs, P.media, P.tmp]) ensurePrivateDir(d)
 const cfg0 = ensureConfig(P.config)
 
 const logger = pino({ level: cfg0.logLevel || 'info' }, pino.destination({ dest: P.log, sync: false, mkdir: true }))
+
+// One service per gateway folder.
+function alive(pid) { try { process.kill(pid, 0); return true } catch { return false } }
+if (fs.existsSync(P.service)) {
+  try {
+    const old = JSON.parse(fs.readFileSync(P.service, 'utf8'))
+    if (old.pid && old.pid !== process.pid && alive(old.pid)) {
+      console.error(`The gateway is already running (pid ${old.pid}).`)
+      process.exit(0)
+    }
+  } catch {}
+}
 
 let cached = cfg0
 let cachedAt = 0
@@ -70,7 +82,7 @@ server = createApi(gw, { token, logger, onShutdown: () => shutdown(0) })
 server.listen(0, '127.0.0.1', async () => {
   const { port } = server.address()
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  writePrivateFile(P.service, JSON.stringify({ pid: process.pid, port, token, version: pkg.version, app: path.dirname(path.dirname(fileURLToPath(import.meta.url))), startedAt: new Date().toISOString(), serviceLock: true }, null, 2))
+  writePrivateFile(P.service, JSON.stringify({ pid: process.pid, port, token, version: pkg.version, app: path.dirname(path.dirname(fileURLToPath(import.meta.url))), startedAt: new Date().toISOString() }, null, 2))
   logger.info({ port }, 'gateway api listening')
   await gw.start().catch(e => logger.error({ err: e.message }, 'start failed'))
 })

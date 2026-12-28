@@ -156,33 +156,37 @@ export function serviceLaunch({ platform = process.platform, node = process.exec
 }
 
 // What the Windows start (PowerShell's Start-Process) did. A pid on stdout means the service was
-// started, whatever came after: never start a second one. No pid: PowerShell's own error goes to
-// the owner, and the service is started directly only when PowerShell itself could not run.
-// A hang with no pid may still have started it, so the caller waits instead of starting another.
+// started: never start a second one. A timeout may have started it too, so the caller waits for
+// it. Any other failure: start it directly, as before, and keep PowerShell's reason for the owner.
 export function judgeWindowsStart(r) {
   const out = String(r.stdout || '').trim()
   if (/^\d+$/.test(out) && Number(out) > 0) return { started: true, pid: Number(out) }
-  const code = r.error?.code
-  if (code === 'ENOENT' || code === 'EACCES') return { started: false, fallback: true, error: r.error.message }
-  if (code === 'ETIMEDOUT') return { started: false, fallback: false, wait: true, error: 'PowerShell did not answer in time' }
+  if (r.error?.code === 'ETIMEDOUT') return { started: false, wait: true, error: 'PowerShell did not answer in time' }
   const err = String(r.stderr || '').trim().split(/\r?\n/).slice(0, 6).join('\n')
-  return { started: false, fallback: false, error: err || `PowerShell exited ${r.status} without starting the service` }
+  return { started: false, fallback: true, error: err || r.error?.message || `PowerShell exited ${r.status} without starting the service` }
 }
 
+// Returns { failed }: set when the direct start fails after this returns.
 function startDetached({ script, outLog, log }) {
   const plan = serviceLaunch({ script, outLog })
+  const state = { failed: '' }
+  let psError = ''
   if (process.platform === 'win32') {
     const j = judgeWindowsStart(spawnSync(plan.command, plan.args, plan.options))
-    if (j.started || j.wait) return
-    if (!j.fallback) throw new Error(`Windows could not start the gateway service: ${j.error}`)
-    log(`PowerShell is not available (${j.error}); starting the service directly.\n`)
+    if (j.started || j.wait) return state
+    psError = j.error
+    log(`Could not start the service through PowerShell (${psError}); starting it directly.\n`)
   }
   const out = fs.openSync(outLog, 'a', 0o600)
   try {
     const child = spawn(process.execPath, [script], {
       detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env },
     })
+    child.on('error', e => { state.failed = `${psError ? `${psError}; then ` : ''}${e.message}` })
     child.unref()
+    return state
+  } catch (e) {
+    throw new Error(`The gateway service could not start: ${psError ? `${psError}; then ` : ''}${e.message}`)
   } finally { fs.closeSync(out) }
 }
 
@@ -198,8 +202,7 @@ function startFailure(outLog, from = 0) {
 }
 
 // Ask a service to shut down and wait until its process has ended: until then it may still
-// answer and still be named in service.json (and hold the lock), so a start right after would
-// find the dying one.
+// answer and still be named in service.json, so a start right after would find the dying one.
 export async function stopService(info) {
   await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
   for (let i = 0; i < 100 && (await healthy(info)); i++) await sleep(200)
@@ -210,23 +213,20 @@ export async function stopService(info) {
 export async function ensureService({ log = s => process.stderr.write(s) } = {}) {
   const app = await ensureApp({ log })
   const P = getPaths()
-  const current = currentService()
-  if (await healthy(current) && (!current.app || path.resolve(current.app) === path.resolve(app))) return current
-  // Starts at the same moment (the CLI, an agent, the installer) may each launch a service: the
-  // service's own lock (src/service.js) lets one run and the others exit, and every caller
-  // waits for the one in service.json.
-  let info = current
+  let info = currentService()
   if (await healthy(info)) {
+    if (!info.app || path.resolve(info.app) === path.resolve(app)) return info
     log('A newer gateway version is installed: restarting the service.\n')
-    await stopService(info)
+    await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
+    for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
   }
   ensurePrivateDir(P.logs)
   const outLog = path.join(P.logs, 'service.out.log')
   const before = fs.existsSync(outLog) ? fs.statSync(outLog).size : 0
-  startDetached({ script: path.join(app, 'src', 'service.js'), outLog, log })
-  // 30 s for the service to come up, plus the few seconds it may wait for the lock (src/service.js)
-  for (let i = 0; i < 175; i++) {
+  const started = startDetached({ script: path.join(app, 'src', 'service.js'), outLog, log })
+  for (let i = 0; i < 150; i++) {
     await sleep(200)
+    if (started.failed) throw new Error(`The gateway service could not start: ${started.failed}`)
     info = currentService()
     if (info && await healthy(info)) return info
     // It died while starting and said why: stop waiting and pass the reason on.
