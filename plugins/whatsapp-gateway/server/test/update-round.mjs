@@ -36,6 +36,9 @@ const server = await serveReleases({})
 const env = {
   ...process.env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), XDG_CONFIG_HOME: path.join(home, '.config'),
   WA_GATEWAY_HOME: W, CODEX_HOME: path.join(home, '.codex'), WA_GATEWAY_UPDATE_SOURCE: server.url, npm_config_cache: npmCache,
+  // A cached install is quick; a real one takes longer than the service's 5 s keep-alive, which is
+  // what broke the public 0.2.0 -> 0.2.1 update. Every install in this round is made that slow.
+  WA_GATEWAY_UPDATE_TEST_SLOW_PREPARE_MS: '7000',
 }
 delete env.WA_GATEWAY_APP_DIR
 
