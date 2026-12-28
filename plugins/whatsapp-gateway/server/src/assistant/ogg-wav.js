@@ -2,6 +2,11 @@
 // in Node (a WebAssembly decoder, MIT), so a laptop without ffmpeg still hears voice notes.
 // Other audio (a forwarded mp3 or m4a) still needs ffmpeg.
 import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { paths as getPaths } from '../../lib/paths.js'
+import { appId } from '../../lib/runtime.js'
 
 const RATE = 16000
 
@@ -45,9 +50,24 @@ export function wavBytes(samples, rate = RATE) {
   return b
 }
 
+// The decoder package. The assistant runs from the launcher copy, which has no node_modules: the
+// packages are in the app folder for this code (app/<id>/, see lib/runtime.js), or the newest
+// ready one when this code's own is not there.
+async function loadDecoder() {
+  try { return await import('ogg-opus-decoder') } catch {}
+  const appRoot = getPaths().app
+  const own = process.env.WA_GATEWAY_APP_DIR || path.join(appRoot, appId())
+  let others = []
+  try { others = fs.readdirSync(appRoot).map(n => path.join(appRoot, n)).filter(d => fs.existsSync(path.join(d, '.ready'))).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs) } catch {}
+  for (const dir of [own, ...others]) {
+    try { return await import(pathToFileURL(createRequire(path.join(dir, 'package.json')).resolve('ogg-opus-decoder')).href) } catch {}
+  }
+  throw new Error('the voice decoder is not installed')
+}
+
 // Ogg Opus file → 16 kHz mono WAV file. Throws when it cannot be read.
 export async function oggToWav(file, out) {
-  const { OggOpusDecoder } = await import('ogg-opus-decoder')
+  const { OggOpusDecoder } = await loadDecoder()
   const d = new OggOpusDecoder()
   await d.ready
   try {
