@@ -19,20 +19,6 @@ const cfg0 = ensureConfig(P.config)
 
 const logger = pino({ level: cfg0.logLevel || 'info' }, pino.destination({ dest: P.log, sync: false, mkdir: true }))
 
-// A service from before the lock in service.js (0.1.0, 0.2.0) does not hold it: leave one that
-// is still running alone. A service.json written under the lock is from a service that has
-// ended (this one holds the lock now), whatever process may have its old pid today.
-function alive(pid) { try { process.kill(pid, 0); return true } catch { return false } }
-if (fs.existsSync(P.service)) {
-  try {
-    const old = JSON.parse(fs.readFileSync(P.service, 'utf8'))
-    if (!old.serviceLock && old.pid && old.pid !== process.pid && alive(old.pid)) {
-      console.error(`The gateway is already running (pid ${old.pid}).`)
-      process.exit(0)
-    }
-  } catch {}
-}
-
 let cached = cfg0
 let cachedAt = 0
 function getConfig() {

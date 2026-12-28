@@ -135,7 +135,7 @@ test('a service from before the lock (0.1.0, 0.2.0) that is still running is lef
   try {
     fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pid: other.pid, port: 1, token: 'x', version: '0.2.0' }))
     const r = spawnSync(process.execPath, [SERVICE], { env: { ...process.env, WA_GATEWAY_HOME: home }, encoding: 'utf8', timeout: 30000 })
-    assert.equal(r.status, 0)
+    assert.equal(r.status, 0, `${r.error || ''} ${r.stderr}`)
     assert.match(r.stderr, /already running/)
     // written under the lock: its service has ended, whatever process holds that pid now
     fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pid: other.pid, port: 1, token: 'x', version: '0.3.0', serviceLock: true }))
@@ -195,13 +195,13 @@ test('five "wa-gateway start" at the same moment give one service: from a clean 
           process.kill(pid, 'SIGKILL') // leaves service.json and the lock file behind
         } else {
           spawnSync(process.execPath, [CLI, 'stop'], { env })
-          if (state === 'killed') {
-            // what a crash in the middle of a write leaves, and the start lock of an earlier build
-            fs.writeFileSync(path.join(home, 'service.lock-journal'), Buffer.alloc(512, 1))
-            fs.writeFileSync(path.join(home, 'service-start.lock'), JSON.stringify({ pid: process.pid, at: Date.now() }))
-          }
         }
         await waitFor(() => serviceProcesses(home).length === 0)
+        if (state === 'killed') {
+          // what a crash in the middle of a write leaves, and the start lock of an earlier build
+          fs.writeFileSync(path.join(home, 'service.lock-journal'), Buffer.alloc(512, 1))
+          fs.writeFileSync(path.join(home, 'service-start.lock'), JSON.stringify({ pid: process.pid, at: Date.now() }))
+        }
       }
     }
   } finally {

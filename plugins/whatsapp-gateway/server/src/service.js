@@ -61,6 +61,17 @@ if (!lock) {
 }
 globalThis.waGatewayServiceLock = lock // held until the process ends
 
+// A service from before this lock (0.1.0, 0.2.0) does not hold it: leave one that is still
+// running alone. A service.json written under the lock is from a service that has ended (this
+// one holds the lock now), whatever process may have its old pid today.
+function alive(pid) { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+let old = null
+try { old = JSON.parse(fs.readFileSync(P.service, 'utf8')) } catch {}
+if (old && !old.serviceLock && old.pid && old.pid !== process.pid && alive(old.pid)) {
+  console.error(`The gateway is already running (pid ${old.pid}).`)
+  process.exit(0)
+}
+
 await import('./service-main.js')
 
 // Up: from here on a stray error is logged and the service keeps serving (service-main.js).

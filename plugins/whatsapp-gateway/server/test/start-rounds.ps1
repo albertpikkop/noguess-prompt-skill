@@ -82,14 +82,14 @@ try {
         Stop-Process -Id $unique[0] -Force   # leaves service.json and the lock file behind
       } else {
         StopService $h2
-        if ($state -eq 'killed') {
-          # what a crash in the middle of a write leaves, and the start lock of an earlier build
-          [IO.File]::WriteAllBytes((Join-Path $h2 'service.lock-journal'), [byte[]]::new(512))
-          Set-Content -LiteralPath (Join-Path $h2 'service-start.lock') -Value '{"pid":1,"at":0}'
-        }
       }
       WaitNoService
       if ((ServiceProcesses).Count -ne 0) { Fail "$state round ${round}: the service did not end" }
+      if ($state -eq 'killed') {
+        # what a crash in the middle of a write leaves, and the start lock of an earlier build
+        [IO.File]::WriteAllBytes((Join-Path $h2 'service.lock-journal'), [byte[]]::new(512))
+        Set-Content -LiteralPath (Join-Path $h2 'service-start.lock') -Value '{"pid":1,"at":0}'
+      }
     }
   }
 } finally {
