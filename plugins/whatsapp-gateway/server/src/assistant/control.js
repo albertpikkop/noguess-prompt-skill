@@ -1,0 +1,72 @@
+// Start, stop and find the one background assistant. On Windows it is started the way the gateway
+// service is (PowerShell Start-Process, no handles passed on), so a Codex that runs
+// "wa-assistant on" through a pipe gets its answer and is not kept waiting.
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { serviceLaunch, judgeWindowsStart, appId, SERVER_ROOT } from '../../lib/runtime.js'
+import { assistantPaths, readJson, ensureFolders, loadSettings } from './home.js'
+
+export const DAEMON = path.join(path.dirname(fileURLToPath(import.meta.url)), 'daemon.js')
+
+export function alive(pid) {
+  if (!pid) return false
+  try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+// The running assistant's own record (pid, version, heartbeat, status), or null.
+export function running(P = assistantPaths()) {
+  const r = readJson(P.run, null)
+  return r && alive(r.pid) ? r : null
+}
+
+export function codeVersion() { return appId(SERVER_ROOT) }
+
+export function startDaemon(P = assistantPaths(), { log = () => {} } = {}) {
+  ensureFolders(P)
+  const plan = serviceLaunch({ script: DAEMON, outLog: P.outLog })
+  if (process.platform === 'win32') {
+    const j = judgeWindowsStart(spawnSync(plan.command, plan.args, plan.options))
+    if (j.started || j.wait) return
+    log(`Could not start the assistant through PowerShell (${j.error}); starting it directly.\n`)
+  }
+  const out = fs.openSync(P.outLog, 'a', 0o600)
+  try {
+    const child = spawn(process.execPath, [DAEMON], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env }, cwd: P.dir })
+    child.unref()
+  } finally { fs.closeSync(out) }
+}
+
+export async function stopDaemon(P = assistantPaths()) {
+  const r = running(P)
+  if (!r) return false
+  try { process.kill(r.pid) } catch {}
+  for (let i = 0; i < 50 && alive(r.pid); i++) await sleep(200)
+  fs.rmSync(P.run, { force: true })
+  return true
+}
+
+// Running from the current code, started if needed. Returns the run record.
+export async function ensureRunning(P = assistantPaths(), { log = () => {}, waitMs = 15000 } = {}) {
+  let r = running(P)
+  if (r && r.version === codeVersion()) return r
+  if (r) await stopDaemon(P)
+  startDaemon(P, { log })
+  for (let i = 0; i < waitMs / 200; i++) {
+    await sleep(200)
+    r = running(P)
+    if (r) return r
+  }
+  let why = ''
+  try { why = fs.readFileSync(P.outLog, 'utf8').trim().split(/\r?\n/).slice(-3).join(' ') } catch {}
+  throw new Error(`The assistant did not start.${why ? ` ${why}` : ''} (log: ${P.outLog})`)
+}
+
+// For the MCP server and the login start: start it only when the owner switched it on.
+export async function ensureIfOn(P = assistantPaths()) {
+  if (!fs.existsSync(P.settings) || !loadSettings(P).enabled) return null
+  return ensureRunning(P)
+}

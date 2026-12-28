@@ -1,0 +1,84 @@
+{
+  "repo": "rhasspy/piper-voices",
+  "revision": "6992629d6fdfcf57cbf19cae34e747a532a390f6",
+  "piper": [
+    "piper-tts==1.9.2",
+    "onnxruntime==1.32.0",
+    "numpy==2.5.5",
+    "pathvalidate==3.3.1"
+  ],
+  "voices": [
+    {
+      "id": "hi_IN-pratham-medium",
+      "lang": "hi",
+      "licence": "CC BY-NC-SA 4.0 (non-commercial)",
+      "files": [
+        {
+          "path": "hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx",
+          "size": 63516050,
+          "md5": "f1e5a629a9e533a7155910530109eb86",
+          "sha256": "169964b0871667f6793416d4b35e97357a68ba1ad01df8580c28048989ee7693"
+        },
+        {
+          "path": "hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx.json",
+          "size": 4970,
+          "md5": "ab655cdad90f1939f00d1b3aaf440e99"
+        }
+      ]
+    },
+    {
+      "id": "hi_IN-priyamvada-medium",
+      "lang": "hi",
+      "licence": "CC BY-NC-SA 4.0 (non-commercial)",
+      "files": [
+        {
+          "path": "hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx",
+          "size": 63516050,
+          "md5": "7d5e20c2d1e72de8ed772f222e679626",
+          "sha256": "aa63bcf2cd493b55a450f280e23cf77f03afc9af7015e6e5acd43b652f166c88"
+        },
+        {
+          "path": "hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx.json",
+          "size": 4973,
+          "md5": "599ca4dc5d421a9c66692433f618e080"
+        }
+      ]
+    },
+    {
+      "id": "hi_IN-rohan-medium",
+      "lang": "hi",
+      "licence": "IITM IndicTTS licence (read before commercial use)",
+      "files": [
+        {
+          "path": "hi/hi_IN/rohan/medium/hi_IN-rohan-medium.onnx",
+          "size": 63221984,
+          "md5": "39f76bf6bf4d9e5de47a79564c516096",
+          "sha256": "e82106e40596a508ee0fabea75cdcd0386cb2a7df87a26e81aef9b08d79eb592"
+        },
+        {
+          "path": "hi/hi_IN/rohan/medium/hi_IN-rohan-medium.onnx.json",
+          "size": 6357,
+          "md5": "bf5ca3199e730bba3a19de2b46844cb6"
+        }
+      ]
+    },
+    {
+      "id": "en_US-ljspeech-medium",
+      "lang": "en",
+      "licence": "Public domain (LJ Speech)",
+      "files": [
+        {
+          "path": "en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx",
+          "size": 63531379,
+          "md5": "109d552e9dd78d92d1169a7edd6de38d",
+          "sha256": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"
+        },
+        {
+          "path": "en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json",
+          "size": 4972,
+          "md5": "0668112b8b3ac5bb4b12c2b1a366776a"
+        }
+      ]
+    }
+  ]
+}

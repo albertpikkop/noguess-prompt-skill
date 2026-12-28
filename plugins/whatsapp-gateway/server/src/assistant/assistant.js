@@ -8,6 +8,7 @@ import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
 import { LINES, isYes, isNo, sheetAsk, sendAsk, failed } from './words.js'
 import { redact } from './redact.js'
+import { SCRIPT_URL } from './sheets.js'
 
 export { isYes, isNo }
 
@@ -126,6 +127,8 @@ export class Assistant {
 
   // The answer text for a batch, after any confirmed action ran.
   async answer(batch, fetched) {
+    const url = batch.map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
+    if (url && this.sheets?.connect) return { text: await this.connectSheet(url), kinds: ['sheet-connect'] }
     const pending = this.takePending()
     if (pending && batch.length === 1 && batch[0].text && !batch[0].media) {
       if (isYes(batch[0].text)) return { text: await this.runPending(pending), kinds: ['confirm'] }
@@ -165,6 +168,17 @@ export class Assistant {
     if (out.sheetWrite) actions.push(this.offerSheet(out.sheetWrite, out.unsure || []))
     if (out.sendToOther) actions.push(await this.offerSend(out.sendToOther, ownerSpoke(items)))
     return [...parts, ...actions].filter(Boolean).join('\n\n')
+  }
+
+  // The owner pasted the address of the script in their sheet: check it answers, then list the
+  // sheet in memory by name, link, tabs and columns.
+  async connectSheet(url) {
+    try {
+      const sh = await this.sheets.connect(url)
+      this.memory.setSheets(this.sheets.list())
+      const tabs = sh.tabs.map(t => `${t.name}: ${t.headers.filter(Boolean).join(' | ') || '(no column names in row 1)'}`).join('\n')
+      return `Connected "${sh.name}".\n${tabs}\nI will show you each row and wait for your yes before I write it.`
+    } catch (e) { return `That sheet is not connected: ${e.message}.` }
   }
 
   offerSheet(w, unsure) {

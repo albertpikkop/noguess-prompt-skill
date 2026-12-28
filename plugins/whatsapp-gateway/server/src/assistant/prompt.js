@@ -45,6 +45,7 @@ How to answer
 - "identityDocument": true when a photo or file is an ID card or another person's document.
 - "voiceReply": true when the owner asks for a spoken answer now, or MEMORY says to answer in voice.
 - Money, dates and counts: copy them exactly; say so when you are not sure.
+- To connect a new sheet, the owner asks Codex on the computer: "connect my sheet to my WhatsApp assistant". You cannot do it from here.
 - You cannot see the sheet's other rows, the internet, or other chats. Say so plainly when asked for them.`
 
 function itemLine(i, n) {
