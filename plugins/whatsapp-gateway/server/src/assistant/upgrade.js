@@ -92,8 +92,16 @@ export function processesUsing(dir, { platform = process.platform, run = spawnSy
     const r = run('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', timeout: 30000 })
     rows = String(r.stdout || '').split('\n').map(l => l.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: Number(m[1]), command: m[2] }))
   }
-  const needle = platform === 'win32' ? dir.toLowerCase() : dir
-  return rows.filter(p => p.pid !== process.pid && (platform === 'win32' ? p.command.toLowerCase() : p.command).includes(needle))
+  return rows.filter(p => p.pid !== process.pid && namesFolder(p.command, dir, platform))
+}
+
+// The command line names this folder itself, not a longer one (".../sunny" is not ".../sunny2").
+// Windows: any case, either slash.
+export function namesFolder(command, dir, platform = process.platform) {
+  const norm = t => (platform === 'win32' ? String(t).replace(/\//g, '\\').toLowerCase() : String(t))
+  const d = norm(dir).replace(/[\\/]+$/, '')
+  const esc = d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`${esc}(?=[\\\\/"'\\s]|$)`).test(norm(command))
 }
 
 const stamp = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-').slice(0, 19)

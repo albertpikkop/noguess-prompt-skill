@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { loadState, saveState, ownerMessages, readyBatch, foreignAnswers, inflightAnswered, tsOf } from './state.js'
 import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
-import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
+import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, heldSend, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
 
 const READ_LIMIT = 200
@@ -328,7 +328,16 @@ export class Assistant {
   // the next run says it cannot tell whether it happened, and never does it again by itself.
   async runPending(p) {
     const lines = []
+    let rowTrouble = false
     for (const x of p.actions) {
+      // A message that tells someone the row is in goes only when the row really is.
+      if (x.kind === 'send' && rowTrouble) { lines.push(heldSend(x.name || x.to)); continue }
+      if (x.kind === 'sheet') {
+        const r = await this.runMarked(x)
+        rowTrouble = rowTrouble || !r.ok
+        lines.push(r.line)
+        continue
+      }
       if (x.kind === 'relink') lines.push(await this.connectSheet(x.url, { replace: true }))
       else if (x.kind === 'notes') {
         const noted = this.memory.remember(x.notes)
@@ -349,9 +358,9 @@ export class Assistant {
 
   async runAction(p) {
     if (p.kind === 'sheet') {
-      const lines = []
-      for (const row of p.rows) lines.push(await this.writeRow(row))
-      return lines.join('\n')
+      const done = []
+      for (const row of p.rows) done.push(await this.writeRow(row))
+      return { ok: done.every(d => d.ok), line: done.map(d => d.line).join('\n') }
     }
     if (p.kind === 'send') {
       let r
@@ -371,12 +380,12 @@ export class Assistant {
     try { r = await this.sheets.append(p.sheet, p.tab, Object.fromEntries(p.values.map(v => [v.column, v.value]))) } catch (e) {
       if (e.fatal) throw e
       this.log('sheet-error', { err: redact(e.message) })
-      return `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.`
+      return { ok: false, line: `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.` }
     }
     const wrong = p.values.filter(v => String(r.readBack?.[v.column] ?? '').trim() !== String(v.value).trim())
     const reads = p.values.map(v => `${v.column} = ${r.readBack?.[v.column] ?? ''}`).join('; ')
-    if (!wrong.length) return `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.`
-    return `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.`
+    if (!wrong.length) return { ok: true, line: `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.` }
+    return { ok: false, line: `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.` }
   }
 
   // "Working on it" once, at once for a photo or a voice note, else when the answer is slow.
