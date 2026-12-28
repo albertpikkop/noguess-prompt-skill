@@ -41,19 +41,24 @@ export function loadUpdate(U) {
 // journal above all). A lock left by a process that died is taken over after two seconds.
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
+// Windows refuses to open (EPERM, EACCES) a file another process is deleting at that moment: the
+// lock is just being let go, so that is waited out like a held lock.
+const BUSY = new Set(['EEXIST', 'EPERM', 'EACCES', 'EBUSY'])
+const dropStateLock = lock => { try { fs.rmSync(lock, { force: true }) } catch {} }
+
 function withStateLock(U, fn) {
   ensurePrivateDir(U.dir)
   const lock = `${U.state}.lock`
   for (let i = 0; ; i++) {
     try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); break } catch (e) {
-      if (e.code !== 'EEXIST') throw e
+      if (!BUSY.has(e.code) || (e.code !== 'EEXIST' && i > 400)) throw e
       let age = 0
-      try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { continue }
-      if (age > 2000 || i > 400) { fs.rmSync(lock, { force: true }); continue }
+      try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { pause(5); continue }
+      if (age > 2000 || i > 400) { dropStateLock(lock); continue }
       pause(5)
     }
   }
-  try { return fn() } finally { fs.rmSync(lock, { force: true }) }
+  try { return fn() } finally { dropStateLock(lock) }
 }
 
 export function saveUpdate(U, change) {
