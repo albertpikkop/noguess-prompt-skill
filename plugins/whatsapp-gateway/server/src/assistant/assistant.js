@@ -9,6 +9,7 @@ import { checkSheetWrite } from './sheet-check.js'
 import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, heldSend, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
 import { withYear, gapLine } from './sheet-cells.js'
+import { writtenToday, noteWritten } from './written-today.js'
 
 const READ_LIMIT = 200
 import { SCRIPT_URL } from './sheets.js'
@@ -221,6 +222,7 @@ export class Assistant {
       items, images: items.filter(i => i.image).map(i => i.image),
       memory: this.memory.read(), conversation: this.memory.recent(60), chats: await this.chatNames(),
       sheets: this.sheets?.list?.() || [], droppedPending: !!pending, name: this.settings.name,
+      writtenToday: writtenToday(this.P, new Date(this.now())),
     })
     const text = await this.afterBrain(out, items, batch)
     // Another person's document: its details stay out of the conversation file.
@@ -392,6 +394,8 @@ export class Assistant {
     // The sheet shows a value its own way (28-12-2026 for 28/12/2026); a row the sheet code already
     // read back by value and kind (checked) is right as it reads.
     const shown = col => r.readBack?.[col] ?? Object.entries(r.readBack || {}).find(([h]) => h.trim().toLowerCase() === String(col).trim().toLowerCase())?.[1]
+    // Written: kept for today's questions, as the sheet shows it.
+    try { noteWritten(this.P, { sheet: p.sheet.name, tab: p.tab, row: r.row, values: Object.fromEntries(p.values.map(v => [v.column, shown(v.column) ?? v.value])) }, new Date(this.now())) } catch (e) { this.log('written-today-error', { err: redact(e.message) }) }
     const wrong = r.checked ? [] : p.values.filter(v => String(shown(v.column) ?? '').trim() !== String(v.value).trim())
     const reads = p.values.map(v => `${v.column} = ${shown(v.column) ?? ''}`).join('; ')
     if (!wrong.length) return { ok: true, line: `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.` }
