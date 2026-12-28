@@ -70,7 +70,7 @@ export const sendAsk = (name, text) => `To send to ${name}:\n"${text}"\nReply ye
 
 // When an answer fails: one plain line, what to do from WhatsApp, in English and in Hinglish.
 const FAIL_WAYS = [
-  [/not found on this computer|ENOENT/i,
+  [/not found on this computer|ENOENT|Cannot find module|MODULE_NOT_FOUND/i,
     'Codex is missing on this computer, so I cannot answer. On the computer, open the Codex app once, then write here: fix yourself',
     'Computer par Codex nahi mila. Computer par Codex app ek baar kholiye, phir yahan likhiye: fix yourself'],
   [/not signed in|sign in|signed out|log ?in|unauthori[sz]ed|\b401\b/i,
@@ -86,8 +86,20 @@ const FAIL_WAYS = [
     'This Codex needs an update. On the computer, open the Codex app once (it updates itself), then write here: check yourself',
     'Is Codex ko update chahiye. Computer par Codex app ek baar kholiye, phir yahan likhiye: check yourself'],
 ]
+// A line of a program's own error print, not words for a person: a stack line, "code: 'X',",
+// braces, the Node version.
+export const codeLine = s => /^(at\s|node:|\^|throw\b|[{}\[\]]|Node\.js v|(code|errno|syscall|path|dest|address|port|requireStack|cause|spawnargs|signal|status|info):\s)/.test(String(s).trim())
+
+// The words of an error for a reply: its first line that is not code, without "Error:",
+// "{ code: ... }" or "(code: ...)".
+export const plainWhy = why => {
+  const line = String(why || '').split(/\r?\n/).map(s => s.trim()).filter(s => s && !codeLine(s))[0] || ''
+  return line.replace(/\{[^}]*\}?|\(\s*code:[^)]*\)|\bcode:\s*'[^']*',?/g, ' ').replace(/^(\w*Error:\s*)+/, '')
+    .replace(/[{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || 'an error on the computer'
+}
+
 export const failed = why => {
   const way = FAIL_WAYS.find(([re]) => re.test(String(why || '')))
   if (way) return `${way[1]}\n(${way[2]})`
-  return `Sorry, I could not answer that (${why}). Send it again in a minute; if it keeps happening, write here: check yourself\n(Maaf kijiye, jawab nahi de paaya. Ek minute baad dobara bhejiye; baar baar ho to yahan likhiye: check yourself)`
+  return `Sorry, I could not answer that (${plainWhy(why)}). Send it again in a minute; if it keeps happening, write here: check yourself\n(Maaf kijiye, jawab nahi de paaya. Ek minute baad dobara bhejiye; baar baar ho to yahan likhiye: check yourself)`
 }
