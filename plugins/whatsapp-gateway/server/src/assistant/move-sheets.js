@@ -43,7 +43,9 @@ export async function reachOldSheets(plan, drive) {
       if (w.id && info.id !== w.id) throw new Error(`it opened as another file ("${info.name}")`)
       reached.push(info)
     } catch (e) {
-      if (e.gone) { skipped.push({ link: w.link, why: e.message }); continue }
+      // A trashed sheet is skipped. One "not found" is skipped too, except the sheet used last:
+      // that more likely means Codex is signed in to another Google account.
+      if (e.gone === 'trashed' || (e.gone && i > 0)) { skipped.push({ link: w.link, why: e.message }); continue }
       if (i === 0) return { ok: false, reached, skipped, why: `I could not open the sheet it used last, ${w.link}, through Google Drive in Codex: ${e.message}` }
       skipped.push({ link: w.link, why: e.message })
     }
