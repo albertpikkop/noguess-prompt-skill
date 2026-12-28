@@ -197,6 +197,15 @@ function startFailure(outLog, from = 0) {
   } catch { return '' }
 }
 
+// Ask a service to shut down and wait until its process has ended: until then it may still
+// answer and still be named in service.json (and hold the lock), so a start right after would
+// find the dying one.
+export async function stopService(info) {
+  await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
+  for (let i = 0; i < 100 && (await healthy(info)); i++) await sleep(200)
+  for (let i = 0; i < 100 && info.pid && alive(info.pid); i++) await sleep(200)
+}
+
 // Make sure one service is running from the current app folder; start it if not.
 export async function ensureService({ log = s => process.stderr.write(s) } = {}) {
   const app = await ensureApp({ log })
@@ -209,10 +218,7 @@ export async function ensureService({ log = s => process.stderr.write(s) } = {})
   let info = current
   if (await healthy(info)) {
     log('A newer gateway version is installed: restarting the service.\n')
-    await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
-    for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
-    // A service from before the lock keeps others out while its process lives: let it end.
-    for (let i = 0; i < 50 && info.pid && alive(info.pid); i++) await sleep(200)
+    await stopService(info)
   }
   ensurePrivateDir(P.logs)
   const outLog = path.join(P.logs, 'service.out.log')
