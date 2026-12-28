@@ -22,7 +22,7 @@ export function updatePaths(home = gatewayHome()) {
   }
 }
 
-export const EMPTY = Object.freeze({ auto: true, told: false, lastLook: null, retryAfter: null, floor: null, refused: [], interrupted: {}, journal: null, notice: null, requested: null, last: null })
+export const EMPTY = Object.freeze({ auto: true, told: false, lastLook: null, retryAfter: null, failing: null, floor: null, refused: [], interrupted: {}, journal: null, notice: null, requested: null, last: null })
 
 // A file a power cut damaged: the copy from the save before is used.
 export function loadUpdate(U) {

@@ -22,6 +22,9 @@ const REQUEST_MS = 15 * 60 * 1000
 // would not install): looked at again after this long, not a day later. The hourly look of the
 // assistant brings it; never a tight loop, and the release is not marked as bad.
 export const RETRY_MS = 55 * 60 * 1000
+// The same version failing this many times in a row (a bundle that never matches its signature,
+// packages that never install) is then looked at once a day again, not every hour without end.
+export const QUICK_TRIES = 3
 const BUNDLE_MAX = 60 * 1024 * 1024
 
 function installedVersion(U) {
@@ -58,7 +61,14 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   const st = loadUpdate(U)
   const tell = text => { if (forced) saveUpdate(U, { notice: text }) }
   const looked = () => saveUpdate(U, { lastLook: new Date(now).toISOString(), retryAfter: null })
-  const later = () => saveUpdate(U, { lastLook: null, retryAfter: new Date(now + RETRY_MS).toISOString() })
+  // version: the release that failed, counted; none (no internet before any release was found):
+  // always an hour later, as nothing is downloaded.
+  const later = (version = null) => {
+    const count = version ? (st.failing?.version === version ? st.failing.count : 0) + 1 : 0
+    const failing = version ? { version, count } : st.failing
+    if (version && count >= QUICK_TRIES) return saveUpdate(U, { lastLook: new Date(now).toISOString(), retryAfter: null, failing })
+    return saveUpdate(U, { lastLook: null, retryAfter: new Date(now + RETRY_MS).toISOString(), failing })
+  }
   if (!forced && !st.auto) return { result: 'off' }
   if (!forced && st.retryAfter && now < Date.parse(st.retryAfter)) return { result: 'not-due' }
   if (!forced && !st.retryAfter && st.lastLook && now - Date.parse(st.lastLook) < DAY_MS) return { result: 'not-due' }
@@ -75,6 +85,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     return { result: 'offline' }
   }
   if (!rel) {
+    saveUpdate(U, { failing: null })
     looked()
     tell(SAY.latest(from))
     return { result: 'latest', version: from }
@@ -107,7 +118,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     // No internet, or a download cut off halfway (the bundle then does not match): try later.
     if (e.code !== 'REFUSED' || e.transient) {
       ops.log('download-failed', { version: rel.version, err: e.message })
-      later()
+      later(rel.version)
       tell(SAY.notNow)
       return { result: 'offline', why: e.message }
     }
@@ -121,7 +132,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   if (!prep.ok) {
     fs.rmSync(staged, { recursive: true, force: true })
     ops.log('prepare-failed', { version: rel.version, out: prep.out })
-    later()
+    later(rel.version)
     tell(SAY.notNow)
     return { result: 'prepare-failed' }
   }
@@ -139,7 +150,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   } catch (e) {
     fs.rmSync(staged, { recursive: true, force: true })
     ops.log('status-failed', { version: rel.version, err: e.message })
-    later()
+    later(rel.version)
     tell(SAY.notNow)
     return { result: 'no-service', why: e.message }
   }

@@ -333,3 +333,29 @@ test('packages that would not install, or a download cut off, are looked at agai
   h.ops.w.npmOffline = false
   assert.equal((await at(61 * 60 * 1000)).result, 'updated')
 })
+
+test('the same version failing again and again (a bundle that never matches, packages that never install) falls back to once a day', async () => {
+  const { look, QUICK_TRIES, RETRY_MS, DAY_MS } = await import('../src/update/run.js')
+  const hour = RETRY_MS + 60 * 1000
+  for (const [why, fail, unfail, result] of [
+    ['packages', h => { h.ops.w.npmOffline = true }, h => { h.ops.w.npmOffline = false }, 'prepare-failed'],
+    ['bundle', () => ({ cutBundle: true }), () => null, 'offline'],
+  ]) {
+    const h = setup()
+    let net = fail(h) || undefined
+    const t0 = Date.now()
+    const at = ms => look({ U: h.U, ops: h.ops, env, fetchImpl: fakeFetch(releaseFiles([NEW]), net), waits, key: keys.publicKey, now: t0 + ms })
+    let t = 0
+    for (let i = 1; i <= QUICK_TRIES; i++, t += hour) assert.equal((await at(t)).result, result, `${why}: try ${i} an hour after the last`)
+    const lastTry = t - hour
+    assert.equal(loadUpdate(h.U).failing.count, QUICK_TRIES)
+    assert.equal((await at(lastTry + hour)).result, 'not-due', `${why}: after ${QUICK_TRIES} tries no longer every hour`)
+    assert.equal((await at(lastTry + DAY_MS - 60 * 1000)).result, 'not-due', `${why}: not before the day`)
+    assert.equal((await at(lastTry + DAY_MS + 60 * 1000)).result, result, `${why}: once a day it is still tried`)
+    assert.equal((await at(lastTry + DAY_MS + hour)).result, 'not-due', `${why}: and then not an hour later`)
+    assert.deepEqual(loadUpdate(h.U).refused, [], `${why}: never marked as bad`)
+    net = unfail(h) || undefined
+    assert.equal((await at(lastTry + 2 * DAY_MS + 2 * 60 * 1000)).result, 'updated', `${why}: lands when it works again`)
+    assert.equal(loadUpdate(h.U).failing, null)
+  }
+})
