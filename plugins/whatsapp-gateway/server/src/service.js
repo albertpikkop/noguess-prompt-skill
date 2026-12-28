@@ -15,6 +15,21 @@ import { Gateway } from './gateway.js'
 import { createApi } from './api.js'
 
 process.umask(0o077)
+const P = getPaths()
+const OUT_LOG = process.env.WA_GATEWAY_OUT_LOG || path.join(P.logs, 'service.out.log')
+
+// Until it is up, any error stops it with the reason written to service.out.log itself: on
+// Windows Node would print it to a hidden console, and the owner would find an empty log.
+function startFatal(e) {
+  try {
+    fs.mkdirSync(path.dirname(OUT_LOG), { recursive: true })
+    fs.appendFileSync(OUT_LOG, `${new Date().toISOString()} The gateway service could not start: ${e?.stack || e}\n`)
+  } catch {}
+  process.exit(1)
+}
+process.on('uncaughtException', startFatal)
+process.on('unhandledRejection', startFatal)
+
 // Started on Windows with no handles of its own (see serviceLaunch): write its own output to the log.
 if (process.env.WA_GATEWAY_OUT_LOG) {
   try {
@@ -25,7 +40,6 @@ if (process.env.WA_GATEWAY_OUT_LOG) {
   } catch {}
   delete process.env.WA_GATEWAY_OUT_LOG
 }
-const P = getPaths()
 for (const d of [P.home, P.logs, P.media, P.tmp]) ensurePrivateDir(d)
 const cfg0 = ensureConfig(P.config)
 
@@ -101,6 +115,9 @@ server.listen(0, '127.0.0.1', async () => {
 
 process.on('SIGINT', () => shutdown(0))
 process.on('SIGTERM', () => shutdown(0))
+// Up: from here on a stray error is logged and the service keeps serving.
+process.off('uncaughtException', startFatal)
+process.off('unhandledRejection', startFatal)
 process.on('unhandledRejection', e => logger.error({ err: e?.message || String(e) }, 'unhandled rejection'))
 // Keep serving: a stray error inside the WhatsApp library must not take the gateway down.
 process.on('uncaughtException', e => logger.error({ err: e?.stack || String(e) }, 'uncaught exception'))

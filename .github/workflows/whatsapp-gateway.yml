@@ -179,3 +179,19 @@ jobs:
       - name: irm | iex under Windows PowerShell 5.1, clone then pull
         shell: pwsh
         run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/irm-round.ps1 -Shell powershell -NewSrc $PWD.Path
+
+  windows-start:
+    timeout-minutes: 10
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm ci
+        working-directory: plugins/whatsapp-gateway/server
+        run: npm ci
+      - name: a failing start, and three starts at once
+        timeout-minutes: 6
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/start-rounds.ps1 -Server (Resolve-Path plugins/whatsapp-gateway/server).Path
