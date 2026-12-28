@@ -68,10 +68,11 @@ export async function reachOldSheets(plan, drive) {
   // another shape stops the move here and not at the first row.
   const first = inUse.find(t => t.info)?.info || reached[0]
   const tab = first?.tabs?.find(x => x.headers?.some(Boolean))
+  let shape = null
   if (first && tab && drive.prepare) {
-    try { await drive.prepare(first, tab.name) } catch (e) {
+    try { shape = (await drive.prepare(first, tab.name)).shape } catch (e) {
       return { ok: false, reached, skipped, why: `I opened ${first.url || first.name} but could not read its tab "${tab.name}" the way a new row needs: ${e.message}` }
     }
   }
-  return { ok: true, reached, skipped, why: null }
+  return { ok: true, reached, skipped, why: null, shape }
 }

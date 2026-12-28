@@ -186,6 +186,23 @@ test('a sheet write names the sheet and tab, waits for yes, writes exactly those
   for (const f of [s.P.memory, s.P.conversation]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /7305/)
 })
 
+test('a date without a year gets this year before the yes; a checked row the sheet shows its own way is Done', async () => {
+  const sheets = fakeSheets()
+  sheets.tabsHeaders = null
+  sheets.append = async (sh, tab, values) => { sheets.rows.push({ values }); return { row: 15, checked: true, readBack: { Name: 'Meera Testwala', DOB: '14-03-2026' } } }
+  const card = { ...CARD, values: [{ column: 'Name', value: 'Meera Testwala' }, { column: 'DOB', value: '14/03' }] }
+  const s = await setup({ sheets, brain: { answer: async () => answer('ok', { sheetWrite: card }) } })
+  await s.a.tick()
+  ownerSays(s.gw, 'Y1', 'add Meera', T0 + 50)
+  await s.a.tick()
+  assert.match(textsToMe(s.sock).at(-1), new RegExp(`DOB = 14/03/${new Date(s.clock.now).getFullYear()}`))
+  ownerSays(s.gw, 'Y2', 'yes', T0 + 60)
+  s.clock.now = (T0 + 70) * 1000
+  await s.a.tick()
+  assert.match(sheets.rows[0].values.DOB, /^14\/03\/\d{4}$/)
+  assert.match(textsToMe(s.sock).at(-1), /^Done: .*row 15.*DOB = 14-03-2026/)
+})
+
 test('a sheet that is not connected, a tab or column that does not exist: nothing is offered for writing', async () => {
   const sheets = fakeSheets()
   const s = await setup({ sheets, brain: { answer: async () => answer('ok', { sheetWrite: { ...CARD, values: [{ column: 'Phone', value: '9876543210' }] } }) } })

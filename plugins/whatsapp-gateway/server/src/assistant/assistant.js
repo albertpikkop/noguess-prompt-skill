@@ -8,6 +8,7 @@ import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
 import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
+import { withYear } from './sheet-cells.js'
 
 const READ_LIMIT = 200
 import { SCRIPT_URL } from './sheets.js'
@@ -285,7 +286,8 @@ export class Assistant {
     for (const w of writes) {
       const r = checkSheetWrite(w, this.sheets)
       if (r.error) return r.error
-      rows.push(r)
+      // A date with no year gets this year, shown before the yes.
+      rows.push({ ...r, values: r.values.map(v => ({ ...v, value: withYear(v.column, v.value, new Date(this.now())) })) })
     }
     const doubtful = v => unsure.some(u => String(u).toLowerCase().includes(v.column.toLowerCase()))
     const blocked = rows.flatMap(r => r.values.filter(v => v.value.includes('?') || (doubtful(v) && /\d/.test(v.value))))
@@ -373,8 +375,11 @@ export class Assistant {
       this.log('sheet-error', { err: redact(e.message) })
       return `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.`
     }
-    const wrong = p.values.filter(v => String(r.readBack?.[v.column] ?? '').trim() !== String(v.value).trim())
-    const reads = p.values.map(v => `${v.column} = ${r.readBack?.[v.column] ?? ''}`).join('; ')
+    // The sheet shows a value its own way (28-12-2026 for 28/12/2026); a row the sheet code already
+    // read back by value and kind (checked) is right as it reads.
+    const shown = col => r.readBack?.[col] ?? Object.entries(r.readBack || {}).find(([h]) => h.trim().toLowerCase() === String(col).trim().toLowerCase())?.[1]
+    const wrong = r.checked ? [] : p.values.filter(v => String(shown(v.column) ?? '').trim() !== String(v.value).trim())
+    const reads = p.values.map(v => `${v.column} = ${shown(v.column) ?? ''}`).join('; ')
     if (!wrong.length) return `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.`
     return `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.`
   }

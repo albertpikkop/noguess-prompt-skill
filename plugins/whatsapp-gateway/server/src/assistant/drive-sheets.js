@@ -28,8 +28,12 @@ export const WRITE_TOOL = 'batch_update_spreadsheet'
 export const LOOK_TOOLS = ['search', 'fetch', META_TOOL, CELLS_TOOL]
 export const MARKER = 'SHEETS-TASK '
 const MAX_COLS = 26
-const MAX_ROWS = 5000 // rows read before a write, to find where the data ends
 const READ_AFTER = 6 // rows read back after the end
+const BLOCK = 200 // rows per read when a tab is read whole (once per tab), to keep each read small
+const MAX_BLOCKS = 50
+const BEFORE = 3 // rows read before the known end, to see it is still the end
+const AFTER = 50 // rows read after it
+const MAX_WINDOWS = 10
 
 const PLAIN = {
   connector_missing: 'Google Drive is not connected in Codex on this computer',
@@ -165,11 +169,17 @@ export function appendRequest(sheetId, headers, values, kinds = []) {
   const unknown = asked.filter(([k]) => !keys.includes(k)).map(a => a[2])
   if (unknown.length) throw new Error(`the sheet has no column ${unknown.map(k => `"${k}"`).join(', ')} now (row 1: ${cols.filter(Boolean).join(' | ')}); nothing was written`)
   const twice = asked.filter(([k]) => keys.indexOf(k) !== keys.lastIndexOf(k)).map(a => cols[keys.indexOf(a[0])])
-  if (twice.length) throw new Error(`two columns in row 1 are called "${twice[0]}", so I do not know which one to fill; nothing was written. Tell me the column letter, or rename one of them`)
+  if (twice.length) throw new Error(`two columns in row 1 are called "${twice[0]}", so I do not know which one to fill; nothing was written. Please rename one of the two "${twice[0]}" columns in the sheet, then ask me again`)
   const byCol = Object.fromEntries(asked.map(([k, v]) => [k, v]))
   const last = keys.reduce((n, k, i) => (k in byCol ? i + 1 : n), 0)
   const typed = keys.slice(0, last).map((k, i) => (k in byCol ? typedCell(byCol[k], kinds[i] || { kind: 'text' }, cols[i]) : null))
-  const cells = typed.map(t => (t ? t.cell : {}))
+  // Every cell carries its column's number format when it is known, so the field mask below never
+  // strips a format from a cell of this row.
+  const cells = typed.map((t, i) => {
+    const f = kinds[i]?.format
+    const own = t ? t.cell : {}
+    return f && !own.userEnteredFormat ? { ...own, userEnteredFormat: { numberFormat: f } } : own
+  })
   const fields = cells.some(c => c.userEnteredFormat) ? 'userEnteredValue,userEnteredFormat.numberFormat' : 'userEnteredValue'
   return {
     requests: [{ appendCells: { sheetId, rows: [{ values: cells }], fields } }],
@@ -188,7 +198,9 @@ const rangeIn = args => {
   walk(args, o => { for (const [k, v] of Object.entries(o)) if (/^(range|ranges|a1_?notation)$/i.test(k)) r = r ?? (Array.isArray(v) ? v.join(',') : String(v)) })
   return r
 }
-const sameRange = (a, b) => String(a ?? '').replace(/\s+/g, '') === String(b ?? '').replace(/\s+/g, '')
+// 'My Tab'!A1:B2 and My Tab!A1:B2 are the same range.
+const normRange = r => String(r ?? '').trim().replace(/^'((?:[^']|'')*)'!/, (m, t) => `${t.replace(/''/g, "'")}!`).replace(/!\s*(\S+)$/, (m, a) => `!${a.toUpperCase()}`)
+const sameRange = (a, b) => normRange(a) === normRange(b)
 // The completed read of exactly this range in exactly this file, or nothing.
 const readOf = (calls, id, range) => calls.find(c => c.tool === CELLS_TOOL && c.status === 'completed' && sameRange(rangeIn(c.arguments), range) && [null, id].includes(idIn(c.arguments)))
 
@@ -201,7 +213,7 @@ export class DriveSheets {
   get now() { return this.brain?.settings || this.settings }
 
   // Codex differences are handled as the brain handles them: a flag or feature it does not know is
-  // dropped and the turn runs again, a refused model falls back to the account's own.
+  // dropped and the read turn runs again, a refused model falls back to the account's own.
   drop(what) {
     if (this.brain?.drop) return this.brain.drop(what)
     this.settings = { ...this.settings, codexDroppedFlags: [...(this.settings.codexDroppedFlags || []), what] }
@@ -219,6 +231,10 @@ export class DriveSheets {
       let answer = null
       try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')) } catch {}
       if (answer || r.code === 0) return { r, answer }
+      // A turn that can write is never run again: it may already have written. The read turn just
+      // before it has found the flags and model that work. Nor is any turn run again once it has
+      // used the connector.
+      if (approve.includes(WRITE_TOOL) || toolCalls(r.stdout).length) return { r, answer }
       if (r.code === -1 && /ENOENT/.test(r.stderr || '')) {
         const again = this.brain?.locate?.()
         if (again && again.file !== this.codex.file) { this.codex = again; continue }
@@ -267,23 +283,69 @@ export class DriveSheets {
     return { id: s.id, name: s.name, url: s.url, trashed, tabs: (answer.tabs || []).map(t => ({ name: t.name, headers: (t.headers || []).map(h => String(h).trim()) })) }
   }
 
-  // Read only: the tab's id, its column names, where its data ends (any column) and the kind each
-  // column holds, all from the raw results of this file and these ranges. The move runs this too,
-  // so a connector that answers in another shape stops the move, not the first row.
-  async prepare(sheet, tab) {
+  // Where each tab's data ends, kept between rows: { "<sheet id>|<tab>": last filled row }.
+  get endsFile() { return path.join(path.dirname(this.P.sheets), 'sheet-ends.json') }
+  endOf(id, tab) { try { return JSON.parse(fs.readFileSync(this.endsFile, 'utf8'))[`${id}|${tab}`] || null } catch { return null } }
+  keepEnd(id, tab, row) {
+    let all = {}
+    try { all = JSON.parse(fs.readFileSync(this.endsFile, 'utf8')) } catch {}
+    writePrivateFile(this.endsFile, JSON.stringify({ ...all, [`${id}|${tab}`]: row }))
+  }
+
+  // One read-only turn: the tab's id, row 1 and the rows from..to, all from the raw results of
+  // this file and these ranges.
+  async look(sheet, tab, from, to) {
     const headerRange = `${quoteTab(tab)}!A1:${A1(MAX_COLS)}1`
-    const columnRange = `${quoteTab(tab)}!A2:${A1(MAX_COLS)}${MAX_ROWS}`
-    const look = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange }, [META_TOOL, CELLS_TOOL])
-    const meta = look.calls.find(c => c.tool === META_TOOL && c.status === 'completed' && [null, sheet.id].includes(idIn(c.arguments)))
-    const head = readOf(look.calls, sheet.id, headerRange)
-    const body = readOf(look.calls, sheet.id, columnRange)
+    const columnRange = `${quoteTab(tab)}!A${from}:${A1(MAX_COLS)}${to}`
+    const got = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange }, [META_TOOL, CELLS_TOOL])
+    const meta = got.calls.find(c => c.tool === META_TOOL && c.status === 'completed' && [null, sheet.id].includes(idIn(c.arguments)))
+    const head = readOf(got.calls, sheet.id, headerRange)
+    const body = readOf(got.calls, sheet.id, columnRange)
     const sheetId = meta ? tabIdFrom(resultData(meta.result), tab) : null
     const headers = head ? rowsFrom(resultData(head.result))?.[0] : null
     const rows = body ? cellRowsFrom(resultData(body.result)) : null
     if (sheetId == null || !headers?.length || !rows) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
-    if (rows.length >= MAX_ROWS - 1) throw new Error(`the tab "${tab}" has more than ${MAX_ROWS - 1} rows, more than I check before writing; nothing was written`)
-    const kinds = headers.map((h, i) => columnKind(rows.map(r => r[i]).filter(Boolean)))
-    return { sheetId, headers, lastRow: rows.length + 1, kinds } // lastRow: row 1 plus the data rows
+    return { sheetId, headers, rows }
+  }
+
+  // Read only: the tab's id, its column names, where its data ends (any column) and the kind each
+  // column holds. The first time a tab is read whole, in blocks (the move does this); after that
+  // only a window around the end kept from last time, moving on while the window is full. The
+  // move runs this too, so a connector that answers in another shape stops the move, not a row.
+  async prepare(sheet, tab) {
+    const known = this.endOf(sheet.id, tab)
+    const got = (known && await this.fromWindow(sheet, tab, known)) || await this.whole(sheet, tab)
+    const { sheetId, headers, lastRow, tail } = got
+    const kinds = headers.map((h, i) => columnKind(tail.map(r => r[i]).filter(Boolean)))
+    const cells = tail.flat().filter(c => c && c.kind !== 'empty')
+    const shape = !cells.length ? 'empty' : cells.some(c => c.kind === 'number' || c.kind === 'text') ? 'typed' : 'plain'
+    this.keepEnd(sheet.id, tab, lastRow)
+    return { sheetId, headers, lastRow, kinds, shape } // lastRow: the last row with anything in it
+  }
+
+  async whole(sheet, tab) {
+    let prev = []
+    for (let b = 0, from = 2; b < MAX_BLOCKS; b++, from += BLOCK) {
+      const { sheetId, headers, rows } = await this.look(sheet, tab, from, from + BLOCK - 1)
+      if (rows.length < BLOCK) return { sheetId, headers, lastRow: from - 1 + rows.length, tail: [...prev, ...rows].slice(-AFTER) }
+      prev = rows.slice(-AFTER)
+    }
+    throw new Error(`the tab "${tab}" has more than ${BLOCK * MAX_BLOCKS} rows, more than I read; nothing was written`)
+  }
+
+  // null when the kept end is no longer the end (rows were removed): then the tab is read whole.
+  async fromWindow(sheet, tab, known) {
+    let from = Math.max(2, known - BEFORE)
+    let tail = []
+    for (let w = 0; w < MAX_WINDOWS; w++) {
+      const to = (w === 0 ? known : from - 1) + AFTER
+      const { sheetId, headers, rows } = await this.look(sheet, tab, from, to)
+      if (w === 0 && known > 1 && rows.length < known - from + 1) return null
+      tail = [...tail, ...rows].slice(-AFTER)
+      if (rows.length < to - from + 1) return { sheetId, headers, lastRow: from - 1 + rows.length, tail }
+      from = to + 1
+    }
+    return null
   }
 
   // One approved row. Returns { row, readBack } only when the program saw it go in as built.
@@ -311,7 +373,10 @@ export class DriveSheets {
     const at = (rows || []).findIndex(r => want.every((w, i) => w == null || sameCell(r[i] || readCell(null), w, expected[i])))
     if (at < 0) throw notConfirmed('the new row does not read back as written')
     const shown = rows[at]
-    return { row: lastRow + 1 + at, readBack: Object.fromEntries(headers.slice(0, expected.length).map((h, i) => [String(h).trim(), shown[i]?.text ?? ''])) }
+    const row = lastRow + 1 + at
+    this.keepEnd(sheet.id, tab, row)
+    // checked: every cell read back by value and kind, so "28-12-2026" for 28/12/2026 is right.
+    return { row, checked: true, readBack: Object.fromEntries(headers.slice(0, expected.length).map((h, i) => [String(h).trim(), shown[i]?.text ?? ''])) }
   }
 }
 
