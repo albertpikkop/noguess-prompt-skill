@@ -19,7 +19,8 @@ test('installLauncher copies the zero-dependency launcher and writes the wa-gate
     const sh = fs.readFileSync(path.join(home, 'bin', 'wa-gateway'), 'utf8')
     const cmd = fs.readFileSync(path.join(home, 'bin', 'wa-gateway.cmd'), 'utf8')
     assert.match(sh, /exec node ".*wa-gateway\.js" "\$@"/)
-    assert.match(cmd, /node ".*wa-gateway\.js" %\*/)
+    assert.match(cmd, /node "%~dp0.*wa-gateway\.js" %\*/, 'the path is relative to the .cmd, so a non-English user name cannot be garbled')
+    assert.ok(!cmd.includes(home), 'no absolute home path in the Windows shim')
     assert.equal(r.launcher, path.join(home, 'launcher', 'bin', 'wa-gateway.js'))
   })
 })
@@ -57,4 +58,15 @@ test('service launch on Windows goes through ShellExecute (Start-Process, no red
   assert.equal(m.command, '/usr/bin/node')
   assert.deepEqual(m.args, ['/h/src/service.js'])
   assert.equal(m.options.detached, true)
+})
+
+test('the running app folder is known also through a link (/var is /private/var on a Mac)', async () => {
+  const { samePath } = await import('../lib/runtime.js')
+  const real = fs.realpathSync(tmpHome())
+  const link = `${real}-link`
+  fs.symlinkSync(real, link, 'junction')
+  fs.mkdirSync(path.join(real, 'app', 'v1'), { recursive: true })
+  assert.equal(samePath(path.join(link, 'app', 'v1'), path.join(real, 'app', 'v1')), true)
+  assert.equal(samePath(path.join(link, 'app', 'v1'), path.join(real, 'app', 'v2')), false)
+  assert.equal(samePath(undefined, path.join(real, 'app', 'v1')), false)
 })

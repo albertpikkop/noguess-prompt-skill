@@ -1,0 +1,52 @@
+{
+  "label": "synthetic",
+  "note": "Made-up business sentences read by macOS text-to-speech. No real people, names or numbers.",
+  "voice": "Lekha",
+  "clips": [
+    {
+      "file": "mixed-1.ogg",
+      "spoken": "कल के order का invoice भेज दो, total 4,250 rupees",
+      "references": [
+        "कल के order का invoice भेज दो, total 4,250 rupees",
+        "कल के ऑर्डर का इनवॉइस भेज दो टोटल 4,250 रुपीस",
+        "kal ke order ka invoice bhej do, total 4,250 rupees"
+      ]
+    },
+    {
+      "file": "mixed-2.ogg",
+      "spoken": "payment अभी तक pending है, please आज शाम तक transfer कर दीजिए",
+      "references": [
+        "payment अभी तक pending है, please आज शाम तक transfer कर दीजिए",
+        "पेमेंट अभी तक पेंडिंग है प्लीज आज शाम तक ट्रांसफर कर दीजिए",
+        "payment abhi tak pending hai, please aaj shaam tak transfer kar dijiye"
+      ]
+    },
+    {
+      "file": "mixed-3.ogg",
+      "spoken": "नया stock Monday को आएगा, तब तक 20 boxes से काम चला लो",
+      "references": [
+        "नया stock Monday को आएगा, तब तक 20 boxes से काम चला लो",
+        "नया स्टॉक मंडे को आएगा तब तक 20 बॉक्सेस से काम चला लो",
+        "naya stock Monday ko aayega, tab tak 20 boxes se kaam chala lo"
+      ]
+    },
+    {
+      "file": "mixed-4.ogg",
+      "spoken": "customer को delivery का time confirm करके message भेज देना",
+      "references": [
+        "customer को delivery का time confirm करके message भेज देना",
+        "कस्टमर को डिलीवरी का टाइम कन्फर्म करके मैसेज भेज देना",
+        "customer ko delivery ka time confirm karke message bhej dena"
+      ]
+    },
+    {
+      "file": "mixed-5.ogg",
+      "spoken": "इस महीने की GST file accountant को Friday से पहले दे देनी है",
+      "references": [
+        "इस महीने की GST file accountant को Friday से पहले दे देनी है",
+        "इस महीने की जीएसटी फाइल अकाउंटेंट को फ्राइडे से पहले दे देनी है",
+        "is mahine ki GST file accountant ko Friday se pehle de deni hai"
+      ]
+    }
+  ]
+}

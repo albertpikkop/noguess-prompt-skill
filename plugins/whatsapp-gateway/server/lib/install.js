@@ -39,8 +39,22 @@ export function installLauncher() {
   const bin = ensurePrivateDir(binDir())
   const js = launcherBin()
   fs.writeFileSync(path.join(bin, 'wa-gateway'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o700 })
-  fs.writeFileSync(path.join(bin, 'wa-gateway.cmd'), `@echo off\r\nnode "${js}" %*\r\n`)
-  return { launcher: js, command: path.join(bin, process.platform === 'win32' ? 'wa-gateway.cmd' : 'wa-gateway') }
+  // Windows: the path relative to the .cmd file itself (%~dp0), so a user name in another script
+  // (cmd reads a .cmd file in the old OEM code page) cannot garble it.
+  const viaCmd = target => (path.isAbsolute(path.relative(bin, target)) ? target : `%~dp0${path.relative(bin, target)}`)
+  fs.writeFileSync(path.join(bin, 'wa-gateway.cmd'), `@echo off\r\nnode "${viaCmd(js)}" %*\r\n`)
+  // The owner's own assistant in their self-chat (off until Codex switches it on).
+  const ajs = path.join(launcherDir(), 'bin', 'wa-assistant.js')
+  fs.writeFileSync(path.join(bin, 'wa-assistant'), `#!/bin/sh\nexec node "${ajs}" "$@"\n`, { mode: 0o700 })
+  fs.writeFileSync(path.join(bin, 'wa-assistant.cmd'), `@echo off\r\nnode "${viaCmd(ajs)}" %*\r\n`)
+  refreshAssistant()
+  return { launcher: js, command: path.join(bin, process.platform === 'win32' ? 'wa-gateway.cmd' : 'wa-gateway'), assistant: path.join(bin, process.platform === 'win32' ? 'wa-assistant.cmd' : 'wa-assistant') }
+}
+
+// A switched-on assistant that runs older code is restarted on the new code; one that is off
+// stays off. In the background: the installer does not wait for it.
+function refreshAssistant() {
+  import('../src/assistant/control.js').then(c => c.ensureIfOn()).catch(e => process.stderr.write(`assistant: ${e.message}\n`))
 }
 
 function has(cmd) {

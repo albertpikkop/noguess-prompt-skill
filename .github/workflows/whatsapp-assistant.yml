@@ -1,0 +1,52 @@
+# whatsapp-assistant on Windows the way a student's Codex drives it: Windows PowerShell 5.1 (and
+# PowerShell 7), every command read through a pipe, a home folder with a space, a fake codex
+# installed as npm installs it. The unit tests (mocked WhatsApp) run in whatsapp-gateway.yml.
+name: whatsapp-assistant
+on:
+  pull_request:
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+      - '.github/workflows/whatsapp-assistant.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+permissions:
+  contents: read
+jobs:
+  windows-assistant:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: assistant round under ${{ matrix.shell }}
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/assistant-round.ps1 -Shell ${{ matrix.shell }} -Src $PWD.Path
+  # The real voice chain on a Windows laptop-sized machine (4 cores, no graphics card): the pinned
+  # downloads, then synthetic Hindi, English and mixed notes, with the wait per note printed.
+  windows-voice:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install
+        working-directory: plugins/whatsapp-gateway/server
+        run: npm ci --no-audit --no-fund
+      - name: real voice notes
+        working-directory: plugins/whatsapp-gateway/server
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object -First 1 Name, NumberOfLogicalProcessors | Format-List
+          # A user name in other scripts (o with a bar, the Hindi letter ja): whisper must still find its files.
+          node test/voice-real.mjs (Join-Path $env:RUNNER_TEMP ('Voice H' + [char]0x014D + 'me ' + [char]0x091C)) | Tee-Object -Variable out
+          if ($LASTEXITCODE -ne 0) { exit 1 }

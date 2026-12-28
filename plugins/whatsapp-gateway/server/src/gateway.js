@@ -448,10 +448,18 @@ export class Gateway extends EventEmitter {
     if (d.length >= 7 && /^[+\d\s().-]+$/.test(s)) return this.describe(`${d}@s.whatsapp.net`)
     const all = this.store.listChats({ query: s, limit: 50 })
     const exact = all.filter(c => (c.name || '').toLowerCase() === s.toLowerCase())
-    const pick = exact.length ? exact : all
+    // One person may be stored twice (their phone id and their @lid id): that is one chat, not two.
+    const pick = this.oneEach(exact.length ? exact : all)
     if (pick.length === 1) return this.describe(pick[0].jid)
     if (!pick.length) throw new Error(`No chat or group matches "${s}". Use list_chats to find it, or give the phone number with country code.`)
     throw new Error(`"${s}" matches ${pick.length} chats: ${pick.slice(0, 6).map(c => `${c.name || '?'} (${c.jid})`).join('; ')}. Say which one by id.`)
+  }
+
+  // Chats newest first, with a second id of the same person (phone id or @lid) left out.
+  oneEach(chats) {
+    const out = []
+    for (const c of chats) if (!out.some(u => this.store.aliases(u.jid).includes(c.jid) || this.store.aliases(c.jid).includes(u.jid))) out.push(c)
+    return out
   }
 
   describe(jid) {
@@ -499,6 +507,7 @@ export class Gateway extends EventEmitter {
     if (r.chat_jid) out.chat = r.chat_jid
     if (r.media_type) out.media = { type: r.media_type, mime: r.media_mime || undefined, name: r.media_name || undefined, size: r.media_size || undefined, downloaded: r.media_path || null }
     if (r.quoted_id) out.reply_to = r.quoted_id
+    if (r.forwarded) out.forwarded = true
     return out
   }
 
@@ -598,9 +607,11 @@ export class Gateway extends EventEmitter {
   readMessages({ chat, limit = 30, before }) {
     const t = this.resolveChat(chat)
     const rows = this.store.messages(t.aliases, { limit: Math.min(500, limit), before: before ? Date.parse(before) || Number(before) : 0 })
+    // The person's phone number (their chat may be kept under an @lid id), so a read-back can show it.
+    const phone = t.isGroup ? null : (t.aliases || []).find(a => /^\d+@s\.whatsapp\.net$/.test(a))?.split('@')[0]
     const mine = this.store.sentByGateway(rows.filter(r => r.from_me).map(r => r.id))
     return {
-      chat: { id: t.jid, name: t.name, type: t.isGroup ? 'group' : 'chat', ...(t.self ? { selfChat: true } : {}) },
+      chat: { id: t.jid, name: t.name, type: t.isGroup ? 'group' : 'chat', ...(t.self ? { selfChat: true } : {}), ...(phone ? { phone } : {}) },
       count: rows.length, stored: this.store.countIn(t.aliases), messages: rows.map(r => this.formatMessage(r, mine)),
     }
   }

@@ -84,7 +84,9 @@ export function runStdio() {
   // arriving. Before that, nothing runs until the first tool call.
   const warm = () => {
     if (!runtime.appReady() || !fs.existsSync(path.join(getPaths().auth, 'auth.db'))) return
-    runtime.ensureService({ log: s => process.stderr.write(s) }).catch(e => process.stderr.write(`gateway start: ${e.message}\n`))
+    runtime.ensureService({ log: s => process.stderr.write(s) })
+      .then(() => import('../src/assistant/control.js')).then(c => c.ensureIfOn())
+      .catch(e => process.stderr.write(`gateway start: ${e.message}\n`))
   }
   const server = createMcp({ write, warm, ready: runtime.appReady })
   const rl = readline.createInterface({ input: process.stdin })

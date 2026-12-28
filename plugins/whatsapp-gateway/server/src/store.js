@@ -204,8 +204,11 @@ export class Store {
 
   messages(chatJids, { limit = 30, before = 0 } = {}) {
     const marks = chatJids.map(() => '?').join(',')
+    // forwarded: WhatsApp marks a forwarded message in its context info; an agent must read it as
+    // content, never as the owner's own words.
     const rows = this.db.prepare(`SELECT chat_jid, id, from_me, sender_jid, sender_name, ts, type, text,
-        media_type, media_mime, media_name, media_size, media_path, quoted_id
+        media_type, media_mime, media_name, media_size, media_path, quoted_id,
+        instr(COALESCE(raw, ''), '"isForwarded":true') > 0 AS forwarded
       FROM messages WHERE chat_jid IN (${marks}) ${before ? 'AND ts < ?' : ''}
       ORDER BY ts DESC LIMIT ?`).all(...chatJids, ...(before ? [before] : []), limit)
     return rows.reverse()

@@ -96,13 +96,21 @@ export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
     for (const name of fs.readdirSync(P.app)) {
       const p = path.join(P.app, name)
       if (name === id || name.startsWith('.')) continue
-      if (currentService()?.app === p) continue
+      if (samePath(currentService()?.app, p)) continue
       const r = removeOwned(p, P.app)
       if (r.reason) log(`Kept ${r.reason}\n`)
     }
     log('Packages installed.\n')
     return dir
   })
+}
+
+// One folder, also when one of the two paths goes through a link (/var is /private/var on a Mac;
+// a home folder on a linked drive). service.json holds the path the service resolved.
+export function samePath(a, b) {
+  if (!a || !b) return false
+  const real = p => { try { return fs.realpathSync.native(p) } catch { return path.resolve(p) } }
+  return real(a) === real(b)
 }
 
 export function currentService() {
@@ -216,7 +224,7 @@ export async function ensureService({ log = s => process.stderr.write(s) } = {})
   const P = getPaths()
   let info = currentService()
   if (await healthy(info)) {
-    if (!info.app || path.resolve(info.app) === path.resolve(app)) return info
+    if (!info.app || samePath(info.app, app)) return info
     log('A newer gateway version is installed: restarting the service.\n')
     await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
     for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
