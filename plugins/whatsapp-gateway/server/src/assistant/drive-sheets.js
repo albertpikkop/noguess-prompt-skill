@@ -150,7 +150,7 @@ export function tabIdFrom(data, tab) {
 }
 
 // The rows of a cells result: "values" (a grid of strings) or "rowData" (cells), each cell read
-// with its kind. Google leaves trailing empty rows and cells out.
+// with its kind. Google leaves trailing empty rows and cells out, but not cells with only a format.
 export function cellRowsFrom(data) {
   let rows = null
   walk(data, o => {
@@ -158,7 +158,9 @@ export function cellRowsFrom(data) {
     if (Array.isArray(o.values) && o.values.every(Array.isArray)) rows = o.values.map(r => r.map(readCell))
     else if (Array.isArray(o.rowData)) rows = o.rowData.map(r => (r?.values || []).map(readCell))
   })
-  if (rows) return rows
+  // The end is the last row that holds a value: a column formatted down to row 1000 gives rows
+  // with only a format, which are not data (appendCells writes above them).
+  if (rows) { let end = rows.length; while (end > 0 && !rows[end - 1].some(c => c && c.kind !== 'empty')) end--; return rows.slice(0, end) }
   // An empty range: Google answers with no "values" at all.
   let range = false
   walk(data, o => { if (typeof o.range === 'string') range = true })
