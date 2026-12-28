@@ -65,14 +65,15 @@ function append(ss, tabName, values) {
   const back = sh.getRange(row, 1, 1, cols).getDisplayValues()[0];
   const readBack = {};
   for (const k in idx) readBack[k] = back[idx[k]];
-  return { ok: true, row: row, readBack: readBack, sheet: ss.getName(), tab: tabName };
+  return { ok: true, row: row, readBack: readBack, sheet: ss.getName(), id: ss.getId(), tab: tabName };
 }
 `
 }
 
 export class Sheets {
-  constructor({ P, fetchImpl = globalThis.fetch, timeoutMs = 30000 }) {
-    Object.assign(this, { P, fetchImpl, timeoutMs })
+  // drive: sheets the owner's Codex reaches through its Google Drive connector (see drive-sheets.js).
+  constructor({ P, fetchImpl = globalThis.fetch, timeoutMs = 30000, drive = null }) {
+    Object.assign(this, { P, fetchImpl, timeoutMs, drive })
   }
 
   data() { return readJson(this.P.sheets, { token: null, sheets: [] }) }
@@ -126,11 +127,29 @@ export class Sheets {
     return sheet
   }
 
+  // A sheet reached through Google Drive in Codex, kept with the others (no script address).
+  addDrive(sheet) {
+    const d = this.data()
+    const kept = { name: sheet.name, url: sheet.url, id: sheet.id, tabs: sheet.tabs || [], via: 'drive' }
+    this.save({ ...d, sheets: [...d.sheets.filter(s => s.id !== sheet.id), kept] })
+    return kept
+  }
+
   async append(sheet, tab, values) {
     const full = this.data().sheets.find(s => s.id === sheet.id)
     if (!full) throw new Error(`"${sheet.name}" is no longer connected`)
+    if (full.via === 'drive') {
+      if (!this.drive) throw new Error('Google Drive in Codex is not available here')
+      return this.drive.append(full, tab, values)
+    }
     const r = await this.call(full.scriptUrl, { op: 'append', tab, values })
-    if (r.sheet && r.sheet !== full.name) throw new Error(`the script answered for "${r.sheet}", not "${full.name}"; nothing more was written`)
+    // The same spreadsheet by its id; a new name only means the owner renamed it (older scripts
+    // send the name alone: then the stored address, made for this one sheet, decides).
+    if (r.id && r.id !== full.id) throw new Error(`the script answered for another spreadsheet ("${r.sheet}"); nothing more was written`)
+    if (r.sheet && r.sheet !== full.name) {
+      const d = this.data()
+      this.save({ ...d, sheets: d.sheets.map(s => (s.id === full.id ? { ...s, name: r.sheet } : s)) })
+    }
     return { row: r.row, readBack: r.readBack }
   }
 }

@@ -83,6 +83,13 @@ async function memoryAndSheets(parts, { quick }) {
   if (!list.length) out.push(ok('Sheets', 'No Google Sheet connected yet (only needed to write rows).'))
   for (const sh of list) {
     if (quick) { out.push(ok('Sheets', `Sheet "${sh.name}" is connected.`)); continue }
+    if (sh.via === 'drive') {
+      try {
+        const info = await parts.sheets.drive.read(sh)
+        out.push(ok('Sheets', `Sheet "${info.name}" answers through Google Drive in Codex (tabs: ${info.tabs.map(t => t.name).join(', ')}).`))
+      } catch (e) { out.push(bad('Sheets', `Sheet "${sh.name}" does not answer through Google Drive in Codex: ${e.message}.`, 'Open the Codex app on the computer and check that Google Drive is connected (Settings > Apps), then write here: check yourself')) }
+      continue
+    }
     try {
       const full = parts.sheets.data().sheets.find(s => s.id === sh.id)
       const info = await parts.sheets.call(full.scriptUrl, { op: 'info' })

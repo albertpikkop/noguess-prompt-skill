@@ -16,6 +16,7 @@ import { setupVoice } from '../src/assistant/voice-files.js'
 import { launchFor } from '../src/assistant/codex.js'
 import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents } from '../src/assistant/upgrade.js'
 import { loadState, saveState } from '../src/assistant/state.js'
+import { reachOldSheets } from '../src/assistant/move-sheets.js'
 
 const [major] = process.versions.node.split('.').map(Number)
 if (major < 20) { console.error(`Node.js 20 or newer is needed (this is ${process.version}).`); process.exit(1) }
@@ -155,6 +156,19 @@ async function upgrade() {
     return
   }
   const parts = buildParts({ P, settings: loadSettings(P) })
+  // The sheets it writes to every day: each must open through Google Drive in Codex first.
+  const sheetsOk = await reachOldSheets(plan, parts.sheets.drive)
+  if (!sheetsOk.ok) {
+    console.log(`Nothing was changed: ${sheetsOk.why}. So ${oldName} keeps answering and writing to its sheets as before.`)
+    console.log('What to do: open the Codex app on the computer, check that Google Drive is connected (Settings > Apps), then ask again.')
+    process.exitCode = 3
+    return
+  }
+  for (const sh of sheetsOk.reached) parts.sheets.addDrive(sh)
+  if (sheetsOk.reached.length) {
+    parts.memory.setSheets(parts.sheets.list())
+    console.log(`Sheets reached through Google Drive in Codex: ${sheetsOk.reached.map(s => `"${s.name}" (${s.tabs.map(t => t.name).join(', ')})`).join('; ')}.`)
+  }
   const r = await applyUpgrade({ P, memory: parts.memory })
   const old = r.name || oldName
   if (r.failed.length) return backOut(old, `I could not stop it (still running: ${r.failed.map(p => `pid ${p.pid}`).join(', ')}).`)

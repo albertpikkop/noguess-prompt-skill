@@ -6,6 +6,7 @@ import { CodexBrain } from './brain.js'
 import { findCodex } from './codex.js'
 import { Memory } from './memory.js'
 import { Sheets } from './sheets.js'
+import { DriveSheets } from './drive-sheets.js'
 import { Voice } from './voice.js'
 
 export function gatewayFfmpeg(P) {
@@ -19,7 +20,7 @@ export function buildParts({ P, settings, onSettings = () => {} }) {
   return {
     memory, codex,
     brain: new CodexBrain({ codex, settings, P, onSettings }),
-    sheets: new Sheets({ P }),
+    sheets: new Sheets({ P, drive: new DriveSheets({ P, settings, codex }) }),
     voice: new Voice({ P, settings, ffmpeg: gatewayFfmpeg(P) }),
   }
 }

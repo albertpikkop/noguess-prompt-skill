@@ -160,7 +160,7 @@ export async function applyUpgrade({ P, memory, kill = pid => process.kill(pid),
     memory.remember((a.found.business || []).map(text => ({ kind: 'business', text })))
     memory.remember(a.found.rules.map(text => ({ kind: 'rule', text })))
     memory.remember((a.found.notes || []).map(text => ({ kind: 'other', text })))
-    memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}. Connect it to write rows: ask Codex "connect my sheet to my WhatsApp assistant".` })))
+    memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}.` })))
     for (const p of procs(a.dir)) { try { kill(p.pid) } catch {} stopped.push({ ...p, dir: a.dir }) }
   }
   let left = []
