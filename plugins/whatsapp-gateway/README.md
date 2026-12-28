@@ -103,6 +103,10 @@ ChatGPT plan, no API key and no paid service, and starts by itself when you log 
   Spoken answers, when you ask for them, use your computer's own voice.
 - "check yourself" in the chat tests every part and says in plain words what is missing;
   "fix yourself" repairs what it can. In a terminal: `wa-assistant check`.
+- Updates itself: once a day it looks for a new signed release of this repo and installs it
+  when you are not chatting, checks the service, the link and itself, and goes back to the old
+  version by itself when something is wrong. "stop updates" / "start updates" / "update yourself"
+  in the chat. How it works and how a release is made: [server/src/update/README.md](server/src/update/README.md).
 - Built one yourself before? "upgrade my WhatsApp assistant": it copies your old one first,
   carries over its name, sheets and rules, shows you, and `wa-assistant back` undoes it.
 

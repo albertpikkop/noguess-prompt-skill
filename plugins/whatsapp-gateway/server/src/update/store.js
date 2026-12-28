@@ -1,0 +1,75 @@
+// The updater's own files, all in <gateway folder>/.update (a dot folder: never taken for an
+// agent the owner built). state.json holds the replay floor, the owner's on/off choice, and the
+// journal of an update under way, so a power cut at any step is undone at the next start.
+import fs from 'node:fs'
+import path from 'node:path'
+import { gatewayHome, ensurePrivateDir, writePrivateFile } from '../../lib/paths.js'
+
+export function updatePaths(home = gatewayHome()) {
+  const dir = path.join(home, '.update')
+  return {
+    home,
+    dir,
+    state: path.join(dir, 'state.json'),
+    lock: path.join(dir, 'run.lock'),
+    log: path.join(dir, 'update.log'),
+    outLog: path.join(dir, 'update.out.log'),
+    staged: v => path.join(dir, `staged-${v}`),
+    prev: path.join(dir, 'launcher.prev'),
+    bad: path.join(dir, 'launcher.bad'),
+    prevSkill: path.join(dir, 'skill.prev'),
+    launcher: path.join(home, 'launcher'),
+  }
+}
+
+export const EMPTY = Object.freeze({ auto: true, told: false, lastLook: null, floor: null, refused: [], interrupted: {}, journal: null, notice: null, requested: null, last: null })
+
+export function loadUpdate(U) {
+  try {
+    const s = JSON.parse(fs.readFileSync(U.state, 'utf8'))
+    return s && typeof s === 'object' ? { ...EMPTY, ...s } : { ...EMPTY }
+  } catch { return { ...EMPTY } }
+}
+
+// Returns the new state with `change` applied and saved (a function gets the current state).
+export function saveUpdate(U, change) {
+  const cur = loadUpdate(U)
+  const next = { ...cur, ...(typeof change === 'function' ? change(cur) : change) }
+  ensurePrivateDir(U.dir)
+  writePrivateFile(U.state, JSON.stringify(next, null, 2) + '\n')
+  return next
+}
+
+// One line per event: versions, steps and errors, never message text.
+export function updateLog(U) {
+  return (event, fields = {}) => {
+    try {
+      ensurePrivateDir(U.dir)
+      fs.appendFileSync(U.log, JSON.stringify({ t: new Date().toISOString(), event, ...fields }) + '\n', { mode: 0o600 })
+    } catch {}
+  }
+}
+
+export function alive(pid) {
+  if (!pid) return false
+  try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' }
+}
+
+// One updater at a time. A lock whose process is gone, or older than 30 minutes, is taken over.
+export function takeLock(U, pid = process.pid) {
+  ensurePrivateDir(U.dir)
+  for (let i = 0; i < 2; i++) {
+    try { fs.writeFileSync(U.lock, String(pid), { flag: 'wx', mode: 0o600 }); return true } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      let holder = 0, age = 0
+      try { holder = Number(fs.readFileSync(U.lock, 'utf8')); age = Date.now() - fs.statSync(U.lock).mtimeMs } catch {}
+      if (alive(holder) && age < 30 * 60 * 1000) return false
+      fs.rmSync(U.lock, { force: true })
+    }
+  }
+  return false
+}
+
+export function dropLock(U, pid = process.pid) {
+  try { if (Number(fs.readFileSync(U.lock, 'utf8')) === pid) fs.rmSync(U.lock, { force: true }) } catch {}
+}

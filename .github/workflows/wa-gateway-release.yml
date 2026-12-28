@@ -1,0 +1,51 @@
+# Publishes a signed self-update release of the WhatsApp gateway. It runs only when the repo owner
+# pushes a tag wa-gateway-v<x.y.z> on a commit that is already on main, whose
+# plugins/whatsapp-gateway/server/package.json says that same version. The students' assistants
+# install only such tagged releases, never main itself, and only when the signature checks against
+# the public key shipped in the plugin (server/src/update/release-key.pem).
+# The private key lives only in the repo secret WA_GATEWAY_RELEASE_KEY; it is passed to one step
+# as an environment variable and never printed.
+name: wa-gateway-release
+on:
+  push:
+    tags: ['wa-gateway-v*']
+permissions:
+  contents: write
+concurrency:
+  group: wa-gateway-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/whatsapp-gateway/server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the tag is on main and names the plugin's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tagged commit is not on main."; exit 1; }
+          WANT="wa-gateway-v$(node -p "require('./package.json').version")"
+          [ "$TAG" = "$WANT" ] || { echo "Tag $TAG does not match package.json ($WANT)."; exit 1; }
+          test -f src/update/release-key.pem || { echo "src/update/release-key.pem is missing: see the release section of the README."; exit 1; }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: pack and sign
+        env:
+          WA_GATEWAY_RELEASE_KEY: ${{ secrets.WA_GATEWAY_RELEASE_KEY }}
+        run: node src/update/release-cli.js build "$RUNNER_TEMP/release"
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP"/release/* --verify-tag --title "$TAG" \
+            --notes "WhatsApp gateway ${TAG#wa-gateway-v}. Installed assistants pick this up by themselves within a day."

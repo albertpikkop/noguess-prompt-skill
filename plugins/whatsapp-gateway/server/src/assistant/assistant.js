@@ -195,6 +195,7 @@ export class Assistant {
     const only = batch.length === 1 && !batch[0].media ? batch[0].text || '' : ''
     if (only && isCheck(only) && this.commands.check) { await this.notice(0); return { text: await this.commands.check(), kinds: ['check'] } }
     if (only && isFix(only) && this.commands.fix) { await this.notice(0); return { text: await this.commands.fix(), kinds: ['fix'] } }
+    const said = only && this.commands.text ? await this.commands.text(only) : null; if (said) return { text: said, kinds: ['command'] }
     // Only a link the owner typed: a forwarded message is content, never an order.
     const url = batch.filter(m => !m.forwarded).map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
     if (url && this.sheets?.connect) return { text: await this.connectSheet(url), kinds: ['sheet-connect'] }

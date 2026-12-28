@@ -1,0 +1,193 @@
+// The whole update with the service and assistant as fakes and real folders: old to new, a broken
+// release goes back by itself, a bad signature or an older signed release is refused, no internet
+// halfway changes nothing, and a power cut at any step is undone at the next start. The owner's
+// settings, memory, sheets, link and sending switch are never changed. Throwaway keys only.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { runUpdate } from '../src/update/run.js'
+import { updatePaths, loadUpdate, saveUpdate } from '../src/update/store.js'
+import { SAY } from '../src/update/words.js'
+import { markOwned } from '../lib/owned.js'
+import { pluginCopy, makeRelease, releaseFiles, fakeFetch, fakeHome, fakeOps, ownUnchanged, newKeys, LOCAL } from './update-helpers.js'
+
+const keys = newKeys()
+const env = { WA_GATEWAY_UPDATE_SOURCE: LOCAL }
+const rel = (v, opts = {}) => makeRelease(pluginCopy(v, { key: keys.publicKey, edit: opts.edit }), opts.privateKey || keys.privateKey)
+const breaking = what => dir => { const pj = path.join(dir, 'server', 'package.json'); fs.writeFileSync(pj, JSON.stringify({ ...JSON.parse(fs.readFileSync(pj, 'utf8')), breaks: what })) }
+const NEW = rel('9.1.0')
+const version = dir => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
+
+function setup(v = '9.0.0', o) {
+  const h = fakeHome(v)
+  process.env.CODEX_HOME = h.codex
+  return { ...h, U: updatePaths(h.home), ops: fakeOps(h.home, o) }
+}
+
+const waits = { serviceMs: 30, linkMs: 30, assistantMs: 30, settleMs: 0 }
+const run = (h, files, opts = {}) => runUpdate({ home: h.home, env, ops: h.ops, key: keys.publicKey, fetchImpl: fakeFetch(files, opts.net), forced: opts.forced, waits })
+
+test('old to new with the assistant running: swapped, checked, one line, nothing of the owner changed', async () => {
+  const h = setup()
+  const r = await run(h, releaseFiles([NEW]))
+  assert.equal(r.result, 'updated', JSON.stringify(r))
+  assert.equal(version(h.launcher), '9.1.0')
+  assert.ok(fs.existsSync(path.join(h.launcher, 'src', 'update', 'run.js')))
+  assert.match(fs.readFileSync(path.join(h.codex, 'skills', 'whatsapp-gateway', 'SKILL.md'), 'utf8'), /WhatsApp/)
+  assert.deepEqual(h.ops.w.calls, ['startAssistant', 'prepareApp', 'stopAssistant', 'restartService', 'startAssistant', 'endExtraServices'])
+  const st = loadUpdate(h.U)
+  assert.equal(st.floor, '9.1.0')
+  assert.equal(st.journal, null)
+  assert.equal(st.notice, SAY.updated('9.1.0'))
+  assert.ok(!fs.existsSync(h.U.prev) && !fs.existsSync(h.U.staged('9.1.0')))
+  assert.ok(ownUnchanged(h.home, h.own))
+  assert.equal(h.ops.w.st.sending, false)
+  // The next look the same day does nothing; a forced one finds nothing newer.
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'not-due')
+  assert.equal((await run(h, releaseFiles([NEW]), { forced: true })).result, 'latest')
+})
+
+for (const what of ['assistant', 'service', 'sending']) {
+  test(`a release that breaks the ${what} goes back by itself and is not tried again`, async () => {
+    const h = setup()
+    const bad = rel('9.2.0', { edit: breaking(what) })
+    const r = await run(h, releaseFiles([bad]))
+    assert.equal(r.result, 'rolled-back', JSON.stringify(r))
+    assert.equal(version(h.launcher), '9.0.0')
+    assert.equal(fs.readFileSync(path.join(h.codex, 'skills', 'whatsapp-gateway', 'SKILL.md'), 'utf8'), 'old skill 9.0.0')
+    assert.equal(h.ops.w.service.version, '9.0.0')
+    assert.equal(h.ops.w.asst?.version, '9.0.0-id')
+    const st = loadUpdate(h.U)
+    assert.deepEqual(st.refused, ['9.2.0'])
+    assert.equal(st.notice, null, 'a failed daily try is silent')
+    assert.ok(ownUnchanged(h.home, h.own))
+    saveUpdate(h.U, { lastLook: null })
+    assert.equal((await run(h, releaseFiles([bad]))).result, 'latest')
+  })
+}
+
+test('asked with "update yourself", a broken release is reported in one line', async () => {
+  const h = setup()
+  const r = await run(h, releaseFiles([rel('9.2.0', { edit: breaking('assistant') })]), { forced: true })
+  assert.equal(r.result, 'rolled-back')
+  assert.equal(loadUpdate(h.U).notice, SAY.wentBack('9.2.0', '9.0.0'))
+})
+
+test('WhatsApp not connecting again goes back, but the release is tried again later (not its fault)', async () => {
+  const h = setup()
+  const r = await run(h, releaseFiles([rel('9.2.0', { edit: breaking('link') })]))
+  assert.equal(r.result, 'rolled-back')
+  assert.deepEqual(loadUpdate(h.U).refused, [])
+})
+
+test('a bad signature, another key, or a replayed older signed release is refused; nothing changes', async () => {
+  const h = setup('9.1.0')
+  const forged = rel('9.3.0', { privateKey: newKeys().privateKey })
+  assert.equal((await run(h, releaseFiles([forged]))).result, 'refused')
+  const tampered = { ...rel('9.4.0') }
+  tampered.envelope = Buffer.from(tampered.envelope.toString().replace('9.4.0', '9.4.1'))
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, releaseFiles([tampered]))).result, 'refused')
+  // An old signed release served under a new tag: the signed version does not match.
+  const old = rel('9.0.5')
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, releaseFiles([{ ...old, tag: 'wa-gateway-v9.5.0', version: '9.5.0' }]))).result, 'refused')
+  // The same older release under its own tag is not even fetched.
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, releaseFiles([old, NEW]))).result, 'latest')
+  assert.equal(version(h.launcher), '9.1.0')
+  assert.deepEqual(h.ops.w.calls, ['startAssistant'])
+  assert.ok(ownUnchanged(h.home, h.own))
+})
+
+test('the floor holds after a downgrade by hand: a release older than one installed before is refused', async () => {
+  const h = setup('9.0.0')
+  saveUpdate(h.U, { floor: '9.1.0' })
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'latest')
+})
+
+test('no internet: before the look, halfway through the bundle, or for the packages; nothing changes', async () => {
+  const h = setup()
+  assert.equal((await run(h, releaseFiles([NEW]), { net: { offline: true } })).result, 'offline')
+  assert.equal(loadUpdate(h.U).lastLook, null, 'an offline look is tried again within the hour')
+  assert.equal((await run(h, releaseFiles([NEW]), { net: { cutBundle: true } })).result, 'offline')
+  assert.ok(!fs.existsSync(h.U.staged('9.1.0')))
+  h.ops.w.npmOffline = true
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'prepare-failed')
+  assert.equal(version(h.launcher), '9.0.0')
+  assert.deepEqual(loadUpdate(h.U).refused, [])
+  h.ops.w.npmOffline = false
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'updated')
+})
+
+test('nobody chatting: a daily look waits while the assistant is busy', async () => {
+  const h = setup()
+  h.ops.w.busy = true
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'busy')
+  assert.equal(loadUpdate(h.U).lastLook, null)
+  h.ops.w.busy = false
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'updated')
+})
+
+test('"stop updates": no daily look; "update yourself" still works', async () => {
+  const h = setup()
+  saveUpdate(h.U, { auto: false })
+  assert.equal((await run(h, releaseFiles([NEW]))).result, 'off')
+  assert.equal((await run(h, releaseFiles([NEW]), { forced: true })).result, 'updated')
+})
+
+test('a version with no release key never updates', async () => {
+  const h = setup()
+  const r = await runUpdate({ home: h.home, env, ops: h.ops, key: null, fetchImpl: fakeFetch(releaseFiles([NEW])) })
+  assert.equal(r.result, 'no-key')
+})
+
+// The computer goes off at each step: the folders are as that step left them and the journal says
+// where it was. The next start puts the old version back; after two cuts the release is skipped.
+function cutAt(h, phase) {
+  const staged = h.U.staged('9.1.0')
+  fs.mkdirSync(path.join(staged, 'server', 'src'), { recursive: true })
+  fs.writeFileSync(path.join(staged, 'server', 'package.json'), JSON.stringify({ version: '9.1.0' }))
+  markOwned(path.join(staged, 'server'))
+  fs.mkdirSync(h.U.prevSkill, { recursive: true })
+  fs.writeFileSync(path.join(h.U.prevSkill, 'SKILL.md'), 'old skill 9.0.0')
+  if (phase !== 'swapping') fs.renameSync(h.launcher, h.U.prev)
+  if (!['swapping', 'between-renames'].includes(phase)) {
+    fs.renameSync(path.join(staged, 'server'), h.launcher)
+    fs.writeFileSync(path.join(h.codex, 'skills', 'whatsapp-gateway', 'SKILL.md'), 'new skill')
+  }
+  saveUpdate(h.U, { journal: { phase: phase === 'between-renames' ? 'swapping' : phase, from: '9.0.0', to: '9.1.0', pid: 999999, at: new Date().toISOString(), before: { service: true, assistant: true, linked: true, state: 'open', sending: false } } })
+  h.ops.w.asst = null
+  h.ops.w.service = { up: false }
+}
+
+for (const phase of ['swapping', 'between-renames', 'swapped', 'checking']) {
+  test(`computer off while ${phase}: the next start goes back to the old version`, async () => {
+    const h = setup()
+    cutAt(h, phase)
+    const r = await run(h, releaseFiles([NEW]))
+    assert.equal(r.result, 'rolled-back', JSON.stringify(r))
+    assert.equal(version(h.launcher), '9.0.0')
+    assert.equal(fs.readFileSync(path.join(h.codex, 'skills', 'whatsapp-gateway', 'SKILL.md'), 'utf8'), 'old skill 9.0.0')
+    assert.equal(h.ops.w.asst?.version, '9.0.0-id')
+    assert.ok(!fs.existsSync(h.U.prev) && !fs.existsSync(h.U.bad))
+    const st = loadUpdate(h.U)
+    assert.equal(st.journal, null)
+    assert.deepEqual(st.refused, [])
+    assert.ok(ownUnchanged(h.home, h.own))
+    // Not the release's fault: the next look installs it.
+    assert.equal((await run(h, releaseFiles([NEW]))).result, 'updated')
+  })
+}
+
+test('cut twice during the same release: it is skipped from then on', async () => {
+  const h = setup()
+  cutAt(h, 'checking')
+  await run(h, releaseFiles([NEW]))
+  cutAt(h, 'checking')
+  await run(h, releaseFiles([NEW]))
+  assert.deepEqual(loadUpdate(h.U).refused, ['9.1.0'])
+})
