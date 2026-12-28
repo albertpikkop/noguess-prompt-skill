@@ -181,7 +181,7 @@ jobs:
         run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/irm-round.ps1 -Shell powershell -NewSrc $PWD.Path
 
   windows-start:
-    timeout-minutes: 10
+    timeout-minutes: 14
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +191,7 @@ jobs:
       - name: npm ci
         working-directory: plugins/whatsapp-gateway/server
         run: npm ci
-      - name: a failing start, and starts at once (clean, after a killed service, leftover lock files)
-        timeout-minutes: 6
+      - name: a failing start, and starts at once (clean, after a killed service, leftover lock files), stop then start
+        timeout-minutes: 11
         shell: pwsh
         run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/start-rounds.ps1 -Server (Resolve-Path plugins/whatsapp-gateway/server).Path -Rounds 5

@@ -218,7 +218,8 @@ export async function ensureService({ log = s => process.stderr.write(s) } = {})
   const outLog = path.join(P.logs, 'service.out.log')
   const before = fs.existsSync(outLog) ? fs.statSync(outLog).size : 0
   startDetached({ script: path.join(app, 'src', 'service.js'), outLog, log })
-  for (let i = 0; i < 150; i++) {
+  // 30 s for the service to come up, plus the few seconds it may wait for the lock (src/service.js)
+  for (let i = 0; i < 175; i++) {
     await sleep(200)
     info = currentService()
     if (info && await healthy(info)) return info

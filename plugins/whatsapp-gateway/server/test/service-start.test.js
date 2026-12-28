@@ -129,21 +129,67 @@ test('the service holds a lock the operating system frees: six at once give one,
   assert.ok(fs.existsSync(path.join(home, 'service.lock')))
 })
 
-test('a service from before the lock (0.1.0, 0.2.0) that is still running is left alone; a stale service.json is not', async () => {
+// A stand-in for a 0.1.0/0.2.0 service: answers /health with its pid for the right token.
+const FAKE_OLD = `const http = require('http');
+const s = http.createServer((q, r) => {
+  if (q.headers.authorization !== 'Bearer tok') { r.writeHead(401); return r.end('{}') }
+  r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ ok: true, pid: process.pid }))
+});
+s.listen(0, '127.0.0.1', () => console.log(s.address().port))`
+function startFakeOld() {
+  return new Promise(resolve => {
+    const c = spawn(process.execPath, ['-e', FAKE_OLD], { stdio: ['ignore', 'pipe', 'ignore'] })
+    c.stdout.once('data', d => resolve({ child: c, port: Number(String(d).trim()) }))
+  })
+}
+const startsUp = async (home, label) => {
+  const svc = await runService(home)
+  try { assert.ok(await waitFor(() => serviceJson(home)?.pid === svc.pid), label) } finally { svc.kill('SIGKILL'); await waitFor(() => exited(svc)) }
+}
+
+test('a service from before the lock (0.1.0, 0.2.0) that answers is left alone; a stale service.json or a reused pid is not', async () => {
   const home = tmpHome()
+  const svcJson = o => fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify(o))
+  const old = await startFakeOld()
   const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
   try {
-    fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pid: other.pid, port: 1, token: 'x', version: '0.2.0' }))
+    // a running old service
+    svcJson({ pid: old.child.pid, port: old.port, token: 'tok', version: '0.2.0' })
     const r = spawnSync(process.execPath, [SERVICE], { env: { ...process.env, WA_GATEWAY_HOME: home }, encoding: 'utf8', timeout: 30000 })
     assert.equal(r.status, 0, `${r.error || ''} ${r.stderr}`)
     assert.match(r.stderr, /already running/)
+    // its pid now belongs to another program (after a reboot): nothing on its port
+    svcJson({ pid: other.pid, port: 1, token: 'tok', version: '0.2.0' })
+    await startsUp(home, 'a reused pid with nothing on the port does not block the start')
+    // ... or something else on its port that does not know the token
+    svcJson({ pid: other.pid, port: old.port, token: 'other', version: '0.2.0' })
+    await startsUp(home, 'a reused pid with a stranger on the port does not block the start')
+    // ... or another service answering there, with a different pid
+    svcJson({ pid: other.pid, port: old.port, token: 'tok', version: '0.2.0' })
+    await startsUp(home, 'a reused pid whose port answers for another pid does not block the start')
     // written under the lock: its service has ended, whatever process holds that pid now
-    fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pid: other.pid, port: 1, token: 'x', version: '0.3.0', serviceLock: true }))
-    const svc = await runService(home)
-    try {
-      assert.ok(await waitFor(() => serviceJson(home)?.pid === svc.pid), 'it starts')
-    } finally { svc.kill('SIGKILL') }
-  } finally { other.kill('SIGKILL') }
+    svcJson({ pid: old.child.pid, port: old.port, token: 'tok', version: '0.3.0', serviceLock: true })
+    await startsUp(home, 'a service.json written under the lock does not block the start')
+  } finally { other.kill('SIGKILL'); old.child.kill('SIGKILL') }
+})
+
+test('"wa-gateway stop" and then "start" at once give a running service, 20 times', { skip: process.platform === 'win32' && 'counted by the Windows CI round' }, async () => {
+  const home = tmpHome()
+  const env = { ...process.env, WA_GATEWAY_HOME: home, WA_GATEWAY_APP_DIR: ROOT }
+  const cli = (...a) => spawnSync(process.execPath, [CLI, ...a], { env, encoding: 'utf8', timeout: 90000 })
+  try {
+    let r = cli('start')
+    assert.equal(r.status, 0, r.stderr)
+    for (let i = 1; i <= Number(process.env.WA_STOP_START_ROUNDS || 20); i++) {
+      const before = JSON.parse(r.stdout).pid
+      assert.match(cli('stop').stdout, /Stopped/)
+      r = cli('start')
+      assert.equal(r.status, 0, `try ${i}: ${r.stderr}`)
+      const pid = JSON.parse(r.stdout).pid
+      assert.notEqual(pid, before, `try ${i}: a new service`)
+      assert.deepEqual(serviceProcesses(home), [pid], `try ${i}: one service process`)
+    }
+  } finally { cli('stop') }
 })
 
 test('a module that will not load or link at service start leaves its reason in the log', () => {
@@ -187,7 +233,8 @@ test('five "wa-gateway start" at the same moment give one service: from a clean 
         for (const r of runs) assert.equal(r.code, 0, `${state}: ${r.out}`)
         const pids = new Set(runs.map(r => JSON.parse(r.out.slice(r.out.indexOf('{'))).pid))
         assert.equal(pids.size, 1, `${state} round ${round}: every start reports the same service: ${[...pids]}`)
-        await sleep(1000)
+        // the others leave once they find the lock held (they wait a few seconds for it first)
+        await waitFor(() => serviceProcesses(home).length === 1, 15000)
         const procs = serviceProcesses(home)
         assert.deepEqual(procs, [...pids], `${state} round ${round}: one service process runs: ${procs}`)
         const [pid] = pids

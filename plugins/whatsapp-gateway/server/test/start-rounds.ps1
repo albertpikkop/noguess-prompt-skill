@@ -74,7 +74,8 @@ try {
       $pids = StartAtOnce 4
       $unique = @($pids | Sort-Object -Unique)
       if ($unique.Count -ne 1) { Fail "$state round ${round}: the starts report different services: $($pids -join ', ')" }
-      Start-Sleep -Seconds 1
+      # the others leave once they find the lock held (they wait a few seconds for it first)
+      for ($i = 0; $i -lt 75 -and (ServiceProcesses).Count -gt 1; $i++) { Start-Sleep -Milliseconds 200 }
       $running = ServiceProcesses
       if ($running.Count -ne 1 -or $running[0] -ne $unique[0]) { Fail "$state round ${round}: expected one service ($($unique[0])), running: $($running -join ', ')" }
       Ok "$state round ${round}: four starts at once gave one service (pid $($unique[0]))"
@@ -94,5 +95,25 @@ try {
   }
 } finally {
   StopService $h2
+}
+
+# 3. "wa-gateway stop" and then "start" at once, 20 times: the service shutting down still holds
+#    the lock for a moment after it removed service.json; the new one must wait for it, not leave.
+$h3 = NewHome
+$env:WA_GATEWAY_HOME = $h3
+try {
+  $prev = (StartAtOnce 1)[0]
+  foreach ($try in 1..20) {
+    $s = Invoke-Piped $node @($cli, 'stop') 60
+    if ($s.Output -notmatch 'Stopped') { Fail "try ${try}: stop said: $($s.Output)" }
+    $now = (StartAtOnce 1)[0]
+    if ($now -eq $prev) { Fail "try ${try}: start reported the stopped service ($now)" }
+    $running = ServiceProcesses
+    if ($running.Count -ne 1 -or $running[0] -ne $now) { Fail "try ${try}: expected one service ($now), running: $($running -join ', ')" }
+    $prev = $now
+  }
+  Ok 'stop and then start at once, 20 times: a new service every time'
+} finally {
+  StopService $h3
 }
 Write-Host 'start rounds passed'
