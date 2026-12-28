@@ -164,6 +164,7 @@ async function upgrade() {
     process.exitCode = 3
     return
   }
+  for (const s of sheetsOk.skipped) console.log(`Not used: ${s.link} (${s.why}).`)
   for (const sh of sheetsOk.reached) parts.sheets.addDrive(sh)
   if (sheetsOk.reached.length) {
     parts.memory.setSheets(parts.sheets.list())

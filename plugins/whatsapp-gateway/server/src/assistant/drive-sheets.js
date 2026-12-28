@@ -31,7 +31,7 @@ const CELL = { type: 'object', additionalProperties: false, required: ['column',
 const NUL = t => ({ anyOf: [t, { type: 'null' }] })
 export const DRIVE_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['ok', 'error', 'detail', 'sheet', 'tab', 'row', 'readBack', 'tabs'],
+  required: ['ok', 'error', 'detail', 'sheet', 'tab', 'row', 'readBack', 'tabs', 'tools'],
   properties: {
     ok: { type: 'boolean' },
     error: NUL({ type: 'string', enum: Object.keys(PLAIN).concat('other') }),
@@ -40,6 +40,7 @@ export const DRIVE_SCHEMA = {
     tab: NUL({ type: 'string' }),
     row: NUL({ type: 'integer' }),
     readBack: NUL({ type: 'array', items: CELL }),
+    tools: NUL({ type: 'array', items: { type: 'string' } }),
     tabs: NUL({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'headers'], properties: { name: { type: 'string' }, headers: { type: 'array', items: { type: 'string' } } } } }),
   },
 }
@@ -73,6 +74,7 @@ export function drivePrompt(task) {
       'Open the spreadsheet (by id, else by url, else by exact name with search) and read its metadata only.',
       'Report its id, name, url, whether the file is in the Google Drive trash (trashed: true or false; null only if the connector does not say), and each tab with its row-1 column names (at most 10 tabs). Read nothing else.',
       'If a name matches more than one spreadsheet, answer error "ambiguous".',
+      'In "tools", list the exact names of the Google Drive connector tools you can call in this session.',
     )
   }
   lines.push('Answer only with the JSON the schema asks for. On a problem: ok false, error one of connector_missing, signed_out, not_found, trashed, ambiguous, forbidden, other, and detail in plain words.')
@@ -90,6 +92,9 @@ export function toolCalls(stdout) {
   }
   return out
 }
+
+// A sheet that is in the trash or no longer exists: skipped at the move, never used.
+const gone = (code, message) => Object.assign(new Error(message), { gone: code })
 
 const cellsToObject = rb => (Array.isArray(rb) ? Object.fromEntries(rb.map(c => [c.column, c.value])) : rb || {})
 
@@ -113,17 +118,22 @@ export class DriveSheets {
       let answer = null
       try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')) } catch {}
       if (!answer) throw new Error(r.code === 0 ? 'Codex gave no answer about the sheet' : `Codex could not reach the sheet (${String(r.stderr || '').trim().split(/\r?\n/).at(-1) || `exit ${r.code}`})`)
+      if (!answer.ok && (answer.error === 'trashed' || answer.error === 'not_found')) throw gone(answer.error, `${PLAIN[answer.error]}${answer.detail ? ` (${answer.detail})` : ''}`)
       if (!answer.ok) throw new Error(PLAIN[answer.error] ? `${PLAIN[answer.error]}${answer.detail ? ` (${answer.detail})` : ''}` : `the sheet could not be reached (${answer.detail || answer.error || 'no reason given'})`)
       return { answer, calls: toolCalls(r.stdout) }
     } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   }
 
   // The move check and a new sheet: id, name, url, tabs with their column names. Never a trashed one.
+  // The connector must really have been used, and must offer the write tool: if the connector's
+  // tool names differ from the ones this version knows, this stops here, never at the first row.
   async read({ id, name, url }) {
-    const { answer } = await this.task({ op: 'read', sheet: { id: id || undefined, name: name || undefined, url: url || undefined } })
+    const { answer, calls } = await this.task({ op: 'read', sheet: { id: id || undefined, name: name || undefined, url: url || undefined } })
     const s = answer.sheet
     if (!s?.id) throw new Error('the sheet could not be identified')
-    if (s.trashed === true) throw new Error(PLAIN.trashed)
+    if (s.trashed === true) throw gone('trashed', PLAIN.trashed)
+    if (!calls.some(c => c.status === 'completed')) throw new Error('Codex did not open the sheet with the Google Drive connector')
+    if (Array.isArray(answer.tools) && !answer.tools.some(t => t === WRITE_TOOL || t.endsWith(`.${WRITE_TOOL}`) || t.endsWith(`__${WRITE_TOOL}`))) throw new Error(`the Google Drive connector here does not offer ${WRITE_TOOL}, so rows could not be written`)
     return { id: s.id, name: s.name, url: s.url, trashed: s.trashed, tabs: (answer.tabs || []).map(t => ({ name: t.name, headers: (t.headers || []).map(h => String(h).trim()) })) }
   }
 

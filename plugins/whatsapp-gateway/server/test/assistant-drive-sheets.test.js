@@ -22,7 +22,8 @@ function drive(reply) {
   }
   return { d: new DriveSheets({ P, settings: structuredClone(SETTINGS_DEFAULTS), codex: { command: 'codex', prefix: [] }, run }), calls }
 }
-const ok = extra => ({ ok: true, error: null, detail: null, sheet: { id: 'SHEETORDERS', name: 'Orders Dec', url: SHEET.url, trashed: false }, tab: 'Orders', row: 7, readBack: null, tabs: null, ...extra })
+const ok = extra => ({ ok: true, error: null, detail: null, sheet: { id: 'SHEETORDERS', name: 'Orders Dec', url: SHEET.url, trashed: false }, tab: 'Orders', row: 7, readBack: null, tabs: null, tools: ['get_spreadsheet_metadata', 'batch_update_spreadsheet'], ...extra })
+const READ = [event('get_spreadsheet_metadata')]
 
 test('the sheet turn: shell, web search and other apps off; only the named Drive tools on; nothing from the chat', () => {
   const a = driveArgs({ turnDir: '/t', schemaFile: '/t/s.json', outFile: '/t/o.json', model: 'm', effort: 'low' })
@@ -60,19 +61,48 @@ test('a row is "written" only when the write tool ran once and no other changing
   await assert.rejects(other.d.append(SHEET, 'Orders', { Customer: 'Ravi' }), /another sheet/)
 })
 
-test('connector missing or a trashed sheet: a plain reason; the move then changes nothing', async () => {
-  const missing = drive(() => ({ answer: { ok: false, error: 'connector_missing', detail: null, sheet: null, tab: null, row: null, readBack: null, tabs: null } }))
+test('connector missing, other tool names, or a trashed sheet: a plain reason', async () => {
+  const missing = drive(() => ({ answer: { ok: false, error: 'connector_missing', detail: null, sheet: null, tab: null, row: null, readBack: null, tabs: null, tools: null } }))
   await assert.rejects(missing.d.read({ id: 'SHEETORDERS' }), /Google Drive is not connected in Codex/)
-  const trashed = drive(() => ({ answer: ok({ sheet: { id: 'SHEETORDERS', name: 'Orders Dec', url: SHEET.url, trashed: true }, tabs: [] }) }))
-  await assert.rejects(trashed.d.read({ id: 'SHEETORDERS' }), /in the Google Drive trash/)
-  const plan = [{ name: 'sunny', found: { sheets: [{ link: SHEET.url, tabs: ['Orders'] }] } }]
-  const no = await reachOldSheets(plan, trashed.d)
-  assert.equal(no.ok, false)
-  assert.match(no.why, /trash/)
-  const yes = await reachOldSheets(plan, drive(() => ({ answer: ok({ tabs: [{ name: 'Orders', headers: ['Date', 'Customer', 'Amount'] }] }) })).d)
-  assert.equal(yes.ok, true)
-  assert.deepEqual(yes.reached[0].tabs, [{ name: 'Orders', headers: ['Date', 'Customer', 'Amount'] }])
-  const elsewhere = await reachOldSheets(plan, drive(() => ({ answer: ok({ sheet: { id: 'OTHER', name: 'x', url: 'u', trashed: false }, tabs: [] }) })).d)
+  const trashed = drive(() => ({ answer: ok({ sheet: { id: 'SHEETORDERS', name: 'Orders Dec', url: SHEET.url, trashed: true }, tabs: [] }), events: READ }))
+  await assert.rejects(trashed.d.read({ id: 'SHEETORDERS' }), e => e.gone === 'trashed' && /in the Google Drive trash/.test(e.message))
+  const renamed = drive(() => ({ answer: ok({ tabs: [], tools: ['get_spreadsheet_metadata', 'spreadsheet_batch_update'] }), events: READ }))
+  await assert.rejects(renamed.d.read({ id: 'SHEETORDERS' }), /does not offer batch_update_spreadsheet/)
+  const unused = drive(() => ({ answer: ok({ tabs: [] }), events: [] }))
+  await assert.rejects(unused.d.read({ id: 'SHEETORDERS' }), /did not open the sheet with the Google Drive connector/)
+})
+
+test('the move: a trashed or deleted sheet is skipped and named; it stops only when the last-used sheet or every sheet fails', async () => {
+  const home = tmpHome()
+  const dir = `${home}/sunny`
+  fs.mkdirSync(dir, { recursive: true })
+  const OLD = 'https://docs.google.com/spreadsheets/d/SHEETOLD/edit'
+  const NOW = SHEET.url
+  fs.writeFileSync(`${dir}/old-notes.md`, `old list ${OLD}`)
+  fs.utimesSync(`${dir}/old-notes.md`, new Date('2026-01-01'), new Date('2026-01-01'))
+  fs.writeFileSync(`${dir}/settings.json`, JSON.stringify({ sheet: NOW }))
+  const plan = [{ name: 'sunny', dir, found: { sheets: [{ link: OLD, tabs: [] }, { link: NOW, tabs: ['Orders'] }] } }]
+  const by = byId => drive(input => byId(JSON.parse(input.split('\n')[0].slice(MARKER.length)).sheet.id)).d
+  const good = { answer: ok({ tabs: [{ name: 'Orders', headers: ['Date', 'Customer', 'Amount'] }] }), events: READ }
+  const trashedOld = { answer: ok({ sheet: { id: 'SHEETOLD', name: 'Orders (old)', url: OLD, trashed: true }, tabs: [] }), events: READ }
+  const r = await reachOldSheets(plan, by(id => (id === 'SHEETOLD' ? trashedOld : good)))
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.reached.map(s => s.id), ['SHEETORDERS'])
+  assert.equal(r.skipped[0].link, OLD)
+  assert.match(r.skipped[0].why, /trash/)
+  // The sheet it used last does not open (not trashed, a connector problem): nothing moves.
+  const down = { answer: { ok: false, error: 'signed_out', detail: null, sheet: null, tab: null, row: null, readBack: null, tabs: null, tools: null } }
+  const r2 = await reachOldSheets(plan, by(id => (id === 'SHEETORDERS' ? down : trashedOld)))
+  assert.equal(r2.ok, false)
+  assert.match(r2.why, /the sheet it used last.*signed out/)
+  // Only the old one fails for another reason: skipped, the move goes on.
+  const r3 = await reachOldSheets(plan, by(id => (id === 'SHEETOLD' ? down : good)))
+  assert.equal(r3.ok, true)
+  // Everything gone: nothing moves.
+  const r4 = await reachOldSheets(plan, by(() => trashedOld))
+  assert.equal(r4.ok, false)
+  assert.match(r4.why, /none of its sheets opens/)
+  const elsewhere = await reachOldSheets([{ ...plan[0], found: { sheets: [{ link: NOW, tabs: [] }] } }], by(() => ({ answer: ok({ sheet: { id: 'OTHER', name: 'x', url: 'u', trashed: false }, tabs: [] }), events: READ })))
   assert.match(elsewhere.why, /opened as another file/)
 })
 
