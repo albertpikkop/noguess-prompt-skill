@@ -29,6 +29,7 @@ export const isYes = text => {
   const t = clean(text)
   if (YES.has(t)) return true
   const words = t.split(' ').filter(Boolean)
+  if (words.every(w => /^(ha)+$/.test(w))) return false // "ha ha", "haha": a laugh, not a yes
   return words.length > 1 && words.length <= 8 && words.every(w => AFFIRM.has(w)) && words.some(w => YES.has(w) || ['haan', 'ok', 'yes', 'हाँ', 'हां', 'ਹਾਂ', 'theek', 'sahi'].includes(w))
 }
 export const isNo = text => NO.has(clean(text))
@@ -62,6 +63,8 @@ export const sheetAsk = (rows, check = []) => {
   const care = check.length ? `\nPlease check ${check.join(', ')}: I was not sure.` : ''
   return `${head}${care}\nReply yes to write ${rows.length === 1 ? 'it' : 'them'}, or send the right values.`
 }
+
+export const heldSend = name => `So I did not send the message to ${name}. When the sheet is right, ask me again to send it.`
 
 export const sendAsk = (name, text) => `To send to ${name}:\n"${text}"\nReply yes to send it, or tell me what to change.`
 

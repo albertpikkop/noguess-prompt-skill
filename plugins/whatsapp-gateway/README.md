@@ -107,12 +107,18 @@ ChatGPT plan, no API key and no paid service, and starts by itself when you log 
   when you are not chatting, checks the service, the link and itself, and goes back to the old
   version by itself when something is wrong. "stop updates" / "start updates" / "update yourself"
   in the chat. How it works and how a release is made: [server/src/update/README.md](server/src/update/README.md).
-- Built one yourself before? "upgrade my WhatsApp assistant": it copies your old one first,
-  carries over its name, sheets and rules, shows you, and `wa-assistant back` undoes it.
+- Built one yourself before? Say **"Update my WhatsApp skill from
+  https://github.com/albertpikkop/noguess-prompt-skill and move Sunny to the new assistant"**
+  (with your old one's name). It copies the old one first, carries over its name, sheets, rules
+  and business notes, stops it and its start at login, switches this one on and checks every
+  part. If a part fails, the old one answers again by itself and you get one line saying so.
+  `wa-assistant back` undoes it. "Update my WhatsApp skill" alone never touches your own agent.
+- If something goes wrong, it says so in your chat in one line, in English and Hinglish, with
+  what to do from WhatsApp ("fix yourself", "check yourself", "start again").
 
 ```
 wa-assistant on [--name "Name"]   wa-assistant off   wa-assistant check   wa-assistant status
-wa-assistant sheet [add <URL>]    wa-assistant upgrade [--yes]   wa-assistant back
+wa-assistant sheet [add <URL>]    wa-assistant upgrade [--from "Name"] [--yes]   wa-assistant back
 ```
 
 ## Link your number

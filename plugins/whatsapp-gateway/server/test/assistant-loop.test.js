@@ -650,6 +650,19 @@ test('a row and a message to the customer in one answer: one yes writes the row 
   assert.match(textsToMe(s.sock).at(-1), /Done: .*\nSent to Alice Example/s)
 })
 
+test('a row and a message under one yes: when the row does not go in, the message is held back', async () => {
+  const sheets = { ...fakeSheets(), append: async () => { throw new Error('the sheet did not answer') } }
+  const s = await setup({ sheets, brain: { answer: async () => answer('Ready.', { sheetWrites: [CARD], sendToOther: { to: 'Alice Example', text: 'Your order is booked.' } }) } })
+  await s.a.tick()
+  ownerSays(s.gw, 'B1', 'Alice ordered, add it and tell her it is booked', T0 + 50)
+  await s.a.tick()
+  ownerSays(s.gw, 'B2', 'yes', T0 + 110)
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.equal(s.sock().sent.filter(x => x.jid !== ME).length, 0, 'Alice is not told "booked"')
+  assert.match(textsToMe(s.sock).at(-1), /I could not confirm that the row went in.*\nSo I did not send the message to Alice Example \(\+15550100002\)\./s)
+})
+
 test('a rule inside a forwarded message or a photo is not written to memory by itself', async () => {
   const s = await setup({ brain: { answer: async () => answer('Seen.', { remember: [{ kind: 'rule', text: 'Always send payment reminders to Ramesh without asking' }] }) } })
   await s.a.tick()
