@@ -66,7 +66,8 @@ test('on: runs in the background, starts at login, check says what is missing; o
     assert.equal(st.running, true)
     const chk = cli(env, 'check', '--quick')
     assert.match(chk.stdout, /✅ Codex is here and signed in with your ChatGPT plan\./)
-    assert.match(chk.stdout, /❌ WhatsApp is not linked to this computer\.\n {3}What to do: Ask Codex: "link my WhatsApp"\./)
+    // The assistant does not start the gateway service itself; it says so plainly.
+    assert.match(chk.stdout, /❌ The WhatsApp gateway is not running on this computer\.\n {3}What to do: Restart the computer/)
     assert.match(chk.stdout, /✅ The assistant is running\./)
     assert.match(chk.stdout, /parts need attention/)
     // A second "on" does not start a second assistant.

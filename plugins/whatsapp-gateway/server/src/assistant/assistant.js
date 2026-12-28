@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { loadState, saveState, ownerMessages, readyBatch, foreignAnswers, inflightAnswered, tsOf } from './state.js'
 import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
-import { LINES, isYes, isNo, isCheck, isFix, sheetAsk, sendAsk, failed } from './words.js'
+import { LINES, isYes, isNo, isCheck, isFix, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
 import { SCRIPT_URL } from './sheets.js'
 
@@ -19,6 +19,9 @@ export class Assistant {
   constructor({ rpc, brain, sheets, voice, P, settings, memory, now = Date.now, log = () => {}, commands = {} }) {
     Object.assign(this, { rpc, brain, sheets, voice, P, settings, memory, now, log, commands })
     this.state = loadState(P, now())
+    // A confirmed write or send that was under way when the last run stopped: said once, never redone.
+    this.leftAction = this.state.action || null
+    if (this.leftAction) { this.state = { ...this.state, action: null }; this.save() }
     this.pending = null // kept in memory only: it may hold an ID number until the owner's yes
     this.info = { waiting: null, lastAnswerAt: null, lastError: null }
     this.afterReplyHook = null
@@ -51,6 +54,11 @@ export class Assistant {
     const batch = readyBatch(ownerMessages(messages, this.state), this.now(), this.settings.groupSeconds * 1000)
     if (!batch) return { idle: true }
     const st = await this.rpc('status', {})
+    // Not connected: wait, so Codex is not asked again and again for an answer that cannot go out.
+    if (!st.linked || st.state !== 'open') {
+      this.info.waiting = LINES.offline
+      return { waiting: this.info.waiting }
+    }
     if (!st.sending?.enabled) {
       this.info.waiting = 'Sending is switched off, so I cannot answer in your own chat. The owner switches it on in a terminal: wa-gateway sending on'
       return { waiting: this.info.waiting }
@@ -113,8 +121,11 @@ export class Assistant {
     } finally {
       clearTimeout(this.slowTimer)
     }
+    if (reply?.text && this.leftAction) reply = { ...reply, text: `${unsureAction(this.leftAction.kind)}\n\n${reply.text}` }
     if (reply?.text) {
       await this.say(reply.text)
+      this.leftAction = null
+      if (this.pending && !this.pending.early) await this.markEarly(ids)
       this.afterReplyHook?.()
       if (reply.voice) await this.speak(reply.text).catch(e => this.log('voice-out-error', { err: e.message }))
     }
@@ -125,18 +136,31 @@ export class Assistant {
     return { answered: ids }
   }
 
+  // Messages that reached the chat before the question went out cannot be the answer to it.
+  async markEarly(batchIds) {
+    let messages = []
+    try { messages = (await this.rpc('readMessages', { chat: 'me', limit: 60 })).messages || [] } catch {}
+    const early = ownerMessages(messages, this.state).map(m => m.id).filter(id => !batchIds.includes(id))
+    this.pending = { ...this.pending, early }
+  }
+
   // The answer text for a batch, after any confirmed action ran.
   async answer(batch, fetched) {
     // "check yourself" and "fix yourself" work from the chat, without Codex or a terminal.
     const only = batch.length === 1 && !batch[0].media ? batch[0].text || '' : ''
     if (only && isCheck(only) && this.commands.check) { await this.notice(0); return { text: await this.commands.check(), kinds: ['check'] } }
     if (only && isFix(only) && this.commands.fix) { await this.notice(0); return { text: await this.commands.fix(), kinds: ['fix'] } }
-    const url = batch.map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
+    // Only a link the owner typed: a forwarded message is content, never an order.
+    const url = batch.filter(m => !m.forwarded).map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
     if (url && this.sheets?.connect) return { text: await this.connectSheet(url), kinds: ['sheet-connect'] }
     const pending = this.takePending()
-    if (pending && batch.length === 1 && batch[0].text && !batch[0].media) {
-      if (isYes(batch[0].text)) return { text: await this.runPending(pending), kinds: ['confirm'] }
-      if (isNo(batch[0].text)) return { text: LINES.notSent, kinds: ['cancel'] }
+    const one = batch.length === 1 && batch[0].text && !batch[0].media && !batch[0].forwarded ? batch[0] : null
+    if (pending && one && (isYes(one.text) || isNo(one.text))) {
+      if ((pending.early || []).includes(one.id)) { this.pending = pending; return { text: LINES.early, kinds: ['early'] } }
+      const text = isYes(one.text) ? await this.runPending(pending) : LINES.notSent
+      this.memory.addTurn('owner', one.text)
+      this.memory.addTurn('assistant', pending.fromDocument ? LINES.docReply : text)
+      return { text, kinds: [isYes(one.text) ? 'confirm' : 'cancel'] }
     } else if (!pending && batch.length === 1 && isYes(batch[0].text || '') && this.lastAskAt && this.now() - this.lastAskAt > PENDING_MS) {
       return { text: LINES.expired }
     }
@@ -149,8 +173,10 @@ export class Assistant {
       sheets: this.sheets?.list?.() || [], droppedPending: !!pending, name: this.settings.name,
     })
     const text = await this.afterBrain(out, items, batch)
-    this.memory.addTurn('owner', items.map(i => i.summary).join('\n'))
-    this.memory.addTurn('assistant', text)
+    // Another person's document: its details stay out of the conversation file.
+    this.memory.addTurn('owner', out.identityDocument ? LINES.docTurn : items.map(i => i.summary).join('\n'))
+    this.memory.addTurn('assistant', out.identityDocument ? LINES.docReply : text)
+    if (out.identityDocument && this.pending) this.pending = { ...this.pending, fromDocument: true }
     const deleteFiles = out.identityDocument && this.settings.deleteDocumentPhotos ? fetched : []
     return { text, voice: !!out.voiceReply && !!this.voice?.speak, deleteFiles, kinds: items.map(i => i.kind) }
   }
@@ -176,9 +202,13 @@ export class Assistant {
 
   // The owner pasted the address of the script in their sheet: check it answers, then list the
   // sheet in memory by name, link, tabs and columns.
-  async connectSheet(url) {
+  async connectSheet(url, { replace = false } = {}) {
     try {
-      const sh = await this.sheets.connect(url)
+      const sh = await this.sheets.connect(url, { replace })
+      if (sh.conflict) {
+        this.setPending({ kind: 'relink', url })
+        return `"${sh.name}" is already connected with another link. Use this new link for it from now on? Reply yes, or no to keep the old one.`
+      }
       this.memory.setSheets(this.sheets.list())
       const tabs = sh.tabs.map(t => `${t.name}: ${t.headers.filter(Boolean).join(' | ') || '(no column names in row 1)'}`).join('\n')
       return `Connected "${sh.name}".\n${tabs}\nI will show you each row and wait for your yes before I write it.`
@@ -214,16 +244,37 @@ export class Assistant {
     return p && this.now() - p.at <= PENDING_MS ? p : null
   }
 
+  // A confirmed action. A marker (no values in it) is saved first: if the power goes in the middle,
+  // the next run says it cannot tell whether it happened, and never does it again by itself.
   async runPending(p) {
+    if (p.kind === 'relink') return this.connectSheet(p.url, { replace: true })
+    this.state = { ...this.state, action: { kind: p.kind, at: this.now() } }
+    this.save()
+    const r = await this.runAction(p) // a crash here leaves the marker for the next run
+    this.state = { ...this.state, action: null }
+    this.save()
+    return r
+  }
+
+  async runAction(p) {
     if (p.kind === 'sheet') {
-      const r = await this.sheets.append(p.sheet, p.tab, Object.fromEntries(p.values.map(v => [v.column, v.value])))
+      let r
+      try { r = await this.sheets.append(p.sheet, p.tab, Object.fromEntries(p.values.map(v => [v.column, v.value]))) } catch (e) {
+        if (e.fatal) throw e
+        this.log('sheet-error', { err: redact(e.message) })
+        return `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.`
+      }
       const wrong = p.values.filter(v => String(r.readBack?.[v.column] ?? '').trim() !== String(v.value).trim())
       const reads = p.values.map(v => `${v.column} = ${r.readBack?.[v.column] ?? ''}`).join('; ')
       if (!wrong.length) return `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.`
       return `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.`
     }
     if (p.kind === 'send') {
-      const r = await this.rpc('sendText', { chat: p.to, text: p.text })
+      let r
+      try { r = await this.rpc('sendText', { chat: p.to, text: p.text }) } catch (e) {
+        this.log('send-error', { err: redact(e.message) })
+        return `WhatsApp did not take the message for ${p.name || p.to} (${e.message}). Please look in that chat before asking me again.`
+      }
       return `Sent to ${p.name || r.chatName || p.to}. (WhatsApp took it; that does not mean it was read.)`
     }
     return LINES.notSent

@@ -18,7 +18,11 @@ const bad = (part, say, fix) => ({ part, ok: false, say, fix })
 
 async function whatsapp(rpc) {
   let st
-  try { st = await rpc('status', {}) } catch (e) { return [bad('WhatsApp', `The WhatsApp gateway does not answer (${e.message}).`, 'Ask Codex: "start my WhatsApp gateway".')] }
+  try { st = await rpc('status', {}) } catch (e) {
+    // The assistant never starts the gateway itself (only the gateway's own starters do).
+    if (/not running/i.test(e.message)) return [bad('WhatsApp', 'The WhatsApp gateway is not running on this computer.', 'Restart the computer (it starts by itself), or ask Codex: "start my WhatsApp gateway".')]
+    return [bad('WhatsApp', `The WhatsApp gateway does not answer (${e.message}).`, 'Ask Codex: "restart my WhatsApp gateway".')]
+  }
   const out = []
   if (st.state === 'open') out.push(ok('WhatsApp', 'WhatsApp is linked and connected.'))
   else if (!st.linked) out.push(bad('WhatsApp', 'WhatsApp is not linked to this computer.', 'Ask Codex: "link my WhatsApp".'))

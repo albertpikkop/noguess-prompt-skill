@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { gatewayRpc } from '../src/assistant/gateway-rpc.js'
 import * as runtime from '../lib/runtime.js'
 import { assistantPaths, ensureFolders, loadSettings, updateSettings, makeLog } from '../src/assistant/home.js'
 import { ensureRunning, stopDaemon, running, DAEMON } from '../src/assistant/control.js'
@@ -24,7 +25,7 @@ const cmd = args[0] || 'help'
 const flag = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : undefined }
 const P = assistantPaths()
 const SELF = fileURLToPath(import.meta.url)
-const rpc = (m, p) => runtime.rpc(m, p, { log: () => {} })
+const rpc = gatewayRpc(runtime)
 
 const TRY = 'In WhatsApp, open your own chat ("Message yourself") and write: hello. To test every part, write: check yourself.'
 
@@ -40,8 +41,10 @@ async function on() {
   }
   await stopDaemon(P)
   const settings = updateSettings(change, P)
+  // Switched on (again): it starts from now. What was written while it was off or paused (maybe
+  // answered by another assistant) is not answered as one big backlog.
   const state = loadState(P, Date.now())
-  if (state.paused) saveState(P, { ...state, paused: null, startedAt: Date.now() })
+  saveState(P, { ...state, paused: null, since: null, inflight: null, startedAt: Date.now() })
   const parts = buildParts({ P, settings })
   const auto = installAutostart({ script: SELF })
   const r = await ensureRunning(P)

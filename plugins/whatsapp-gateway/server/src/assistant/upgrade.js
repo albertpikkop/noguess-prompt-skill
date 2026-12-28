@@ -121,13 +121,24 @@ export function applyUpgrade({ P, memory, kill = pid => process.kill(pid) }) {
   return { name, stopped }
 }
 
+export function windowsStartScript(p) {
+  const lines = ['@echo off', 'chcp 65001 >nul']
+  if (p.dir) lines.push(`cd /d "${p.dir}"`)
+  lines.push(p.command)
+  return lines.join('\r\n') + '\r\n'
+}
+
 // The way back: this assistant off (done by the caller), the old one started again as it ran.
 export function undoUpgrade({ P, platform = process.platform }) {
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
   const started = []
   for (const p of saved?.stopped || []) {
     if (platform === 'win32') {
-      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath cmd.exe -ArgumentList @("/c", $env:WA_OLD_CMD) -WindowStyle Hidden'], { env: { ...process.env, WA_OLD_CMD: p.command }, windowsHide: true, timeout: 30000 })
+      // The command line goes into a small .cmd file as it was, so its quotes stay intact
+      // ("cmd /c <line>" would strip them and break paths with spaces).
+      const file = path.join(P.dir, `start-old-${started.length + 1}.cmd`)
+      fs.writeFileSync(file, windowsStartScript(p), 'utf8')
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:WA_OLD_CMD -WindowStyle Hidden'], { env: { ...process.env, WA_OLD_CMD: file }, windowsHide: true, timeout: 30000 })
       if (r.status === 0) started.push(p.command)
     } else {
       spawn('/bin/sh', ['-c', p.command], { detached: true, stdio: 'ignore', cwd: p.dir }).unref()

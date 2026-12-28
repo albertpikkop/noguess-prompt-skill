@@ -17,10 +17,20 @@ export function alive(pid) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// The running assistant writes a heartbeat every few seconds. An older one means the record is
+// left from a run that ended (power cut, forced stop): Windows may since have given that process
+// number to another program, which must neither count as the assistant nor be stopped.
+export const HEARTBEAT_STALE_MS = 60000
+
+export function fresh(r, now = Date.now()) {
+  const t = Date.parse(r?.heartbeat || '')
+  return Number.isFinite(t) && now - t < HEARTBEAT_STALE_MS
+}
+
 // The running assistant's own record (pid, version, heartbeat, status), or null.
-export function running(P = assistantPaths()) {
+export function running(P = assistantPaths(), now = Date.now()) {
   const r = readJson(P.run, null)
-  return r && alive(r.pid) ? r : null
+  return r && alive(r.pid) && fresh(r, now) ? r : null
 }
 
 export function codeVersion() { return appId(SERVER_ROOT) }
@@ -49,7 +59,7 @@ export function startDaemon(P = assistantPaths(), { log = () => {} } = {}) {
 
 export async function stopDaemon(P = assistantPaths()) {
   const r = running(P)
-  if (!r) return false
+  if (!r) { fs.rmSync(P.run, { force: true }); return false }
   try { process.kill(r.pid) } catch {}
   for (let i = 0; i < 50 && alive(r.pid); i++) await sleep(200)
   fs.rmSync(P.run, { force: true })

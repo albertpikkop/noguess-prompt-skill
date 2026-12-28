@@ -1,9 +1,11 @@
 // One Codex call per batch, with the student's own Codex sign-in and plan:
-//   codex exec --ephemeral --ignore-user-config -s read-only -C <empty turn folder> --disable apps
-//              -i <photo>... --output-schema <file> -o <file> -
+//   codex exec --ephemeral --ignore-user-config -s read-only -C <empty turn folder>
+//              --disable shell_tool --disable apps ... -i <photo>... --output-schema <file> -o <file> -
 // --ephemeral: Codex keeps no session file (no copy of an ID card in its history).
 // --ignore-user-config: no MCP servers and none of the owner's own Codex settings, so this call
-// cannot reach WhatsApp, other tools or the owner's files; read-only sandbox; apps off.
+// cannot reach WhatsApp or other tools. Shell, browser, computer use, plugins, apps and memories
+// are switched off too, so text hidden in a photo cannot make Codex read files on this computer:
+// it sees only the prompt and the photos it is given.
 // The conversation and memory come from the assistant's own files, so a restart loses nothing.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,13 +15,15 @@ import { runProgram } from './codex.js'
 
 // Left out (and remembered) when this Codex does not know them; the rest are required.
 const OPTIONAL = ['--output-schema', '--disable', '--no-read-memories', '--ignore-rules', '--model', '--effort']
+// Every tool Codex could use on this computer. One this Codex does not know is left out (and remembered).
+export const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'browser_use', 'browser_use_external', 'computer_use', 'in_app_browser', 'image_generation', 'plugins', 'memories', 'apps']
 
 export function execArgs({ turnDir, schemaFile, outFile, images = [], model, effort, dropped = [] }) {
   const has = f => !dropped.includes(f)
   const args = ['exec']
   for (const i of images) args.push('--image', i)
   args.push('--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only', '--cd', turnDir)
-  if (has('--disable')) args.push('--disable', 'apps')
+  if (has('--disable')) for (const f of DISABLED_FEATURES) if (has(`feature:${f}`)) args.push('--disable', f)
   if (has('--no-read-memories')) args.push('--no-read-memories')
   if (has('--ignore-rules')) args.push('--ignore-rules')
   if (model && has('--model')) args.push('--model', model)
@@ -33,6 +37,11 @@ export function execArgs({ turnDir, schemaFile, outFile, images = [], model, eff
 export function refusedFlag(stderr) {
   const m = String(stderr).match(/unexpected argument '(--[a-z-]+)'/i) || String(stderr).match(/unrecognized (?:option|argument) '?(--[a-z-]+)/i)
   return m ? m[1] : null
+}
+
+// Which feature name this Codex does not know ("Unknown feature flag: x"), if any.
+export function unknownFeature(stderr) {
+  return String(stderr).match(/unknown feature(?: flag)?:? '?([a-z0-9_]+)/i)?.[1] || null
 }
 
 const modelRefused = stderr => /model/i.test(stderr) && /(not supported|does not exist|not found|unknown|not available|invalid)/i.test(stderr)
@@ -71,6 +80,11 @@ export class CodexBrain {
     Object.assign(this, { codex, settings, P, run, onSettings })
   }
 
+  drop(what) {
+    this.settings = { ...this.settings, codexDroppedFlags: [...this.settings.codexDroppedFlags, what] }
+    this.onSettings({ codexDroppedFlags: this.settings.codexDroppedFlags })
+  }
+
   async answer(input) {
     if (!this.codex) throw new Error('Codex was not found on this computer')
     ensurePrivateDir(this.P.turns)
@@ -80,14 +94,18 @@ export class CodexBrain {
       const outFile = path.join(turnDir, 'answer.json')
       writePrivateFile(schemaFile, JSON.stringify(ANSWER_SCHEMA))
       const prompt = buildPrompt(input)
-      for (let attempt = 0; attempt < 4; attempt++) {
+      for (let attempt = 0; attempt < 4 + DISABLED_FEATURES.length; attempt++) {
         const args = execArgs({ turnDir, schemaFile, outFile, images: input.images, model: this.settings.model, effort: this.settings.effort, dropped: this.settings.codexDroppedFlags })
         const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: prompt, timeoutMs: this.settings.codexTimeoutMs, cwd: turnDir })
         if (r.code === 0 && fs.existsSync(outFile)) return parseAnswer(fs.readFileSync(outFile, 'utf8'))
+        const feature = unknownFeature(r.stderr)
+        if (feature && DISABLED_FEATURES.includes(feature) && !this.settings.codexDroppedFlags.includes(`feature:${feature}`)) {
+          this.drop(`feature:${feature}`)
+          continue
+        }
         const flag = refusedFlag(r.stderr)
         if (flag && OPTIONAL.includes(flag) && !this.settings.codexDroppedFlags.includes(flag)) {
-          this.settings = { ...this.settings, codexDroppedFlags: [...this.settings.codexDroppedFlags, flag] }
-          this.onSettings({ codexDroppedFlags: this.settings.codexDroppedFlags })
+          this.drop(flag)
           continue
         }
         if (flag) throw new Error(`this Codex is too old (it does not know ${flag}); ask Codex to run "codex update"`)

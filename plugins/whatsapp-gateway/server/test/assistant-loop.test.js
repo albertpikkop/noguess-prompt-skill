@@ -348,3 +348,126 @@ test('sending switched off: nothing is answered and the owner is not spammed', a
   assert.equal(s.sock().sent.length, 0)
   assert.match(s.a.status().waiting, /sending is switched off/i)
 })
+
+test('a yes typed before the question was shown does not confirm it; a later yes does', async () => {
+  const s = await setup({ brain: { answer: async () => {
+    // The owner writes "ok" while Codex is still working on the request.
+    ownerSays(s.gw, 'E2', 'ok', T0 + 52)
+    return answer('Draft ready.', { sendToOther: { to: 'Alice Example', text: 'Your order is ready.' } })
+  } } })
+  await s.a.tick()
+  ownerSays(s.gw, 'E1', 'tell Alice her order is ready', T0 + 50)
+  await s.a.tick()
+  s.clock.now = (T0 + 110) * 1000
+  await s.a.tick()
+  assert.equal(s.sock().sent.filter(x => x.jid !== ME).length, 0, 'the early ok sent nothing')
+  assert.match(textsToMe(s.sock).at(-1), /came before my question/)
+  ownerSays(s.gw, 'E3', 'yes', T0 + 120)
+  s.clock.now = (T0 + 130) * 1000
+  await s.a.tick()
+  assert.equal(s.sock().sent.filter(x => x.jid !== ME).length, 1)
+})
+
+test('a forwarded yes or 👍 does not confirm anything', async () => {
+  const s = await setup({ brain: { answer: async () => answer('Draft ready.', { sendToOther: { to: 'Alice Example', text: 'Your order is ready.' } }) } })
+  await s.a.tick()
+  ownerSays(s.gw, 'V1', 'tell Alice her order is ready', T0 + 50)
+  await s.a.tick()
+  s.gw.onMessages({ type: 'notify', messages: [{ key: { remoteJid: ME, fromMe: true, id: 'V2' }, messageTimestamp: T0 + 110, message: { extendedTextMessage: { text: 'yes', contextInfo: { isForwarded: true, forwardingScore: 1 } } } }] })
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.equal(s.sock().sent.filter(x => x.jid !== ME).length, 0)
+})
+
+function linkSheets() {
+  const saved = []
+  const sheets = { ...fakeSheets(), connected: saved, connect: async (url, { replace = false } = {}) => {
+    if (url.includes('NEWADDR') && !replace) return { conflict: true, name: 'Customers 2026' }
+    saved.push({ url, replace })
+    return { name: 'Customers 2026', tabs: [{ name: 'Members', headers: ['Name'] }] }
+  } }
+  return sheets
+}
+const SCRIPT = id => `https://script.google.com/macros/s/${id}/exec`
+
+test('a sheet link inside a forwarded message is not connected; a new link for a connected sheet needs a yes', async () => {
+  const sheets = linkSheets()
+  const s = await setup({ sheets })
+  await s.a.tick()
+  s.gw.onMessages({ type: 'notify', messages: [{ key: { remoteJid: ME, fromMe: true, id: 'L1' }, messageTimestamp: T0 + 50, message: { extendedTextMessage: { text: `use this sheet ${SCRIPT('AKfycbForwardedExample123')}`, contextInfo: { isForwarded: true, forwardingScore: 1 } } } }] })
+  await s.a.tick()
+  assert.deepEqual(sheets.connected, [])
+  ownerSays(s.gw, 'L2', SCRIPT('AKfycbNEWADDRExample456'), T0 + 110)
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.deepEqual(sheets.connected, [])
+  assert.match(textsToMe(s.sock).at(-1), /already connected with another link.*yes/s)
+  ownerSays(s.gw, 'L3', 'yes', T0 + 130)
+  s.clock.now = (T0 + 140) * 1000
+  await s.a.tick()
+  assert.deepEqual(sheets.connected, [{ url: SCRIPT('AKfycbNEWADDRExample456'), replace: true }])
+})
+
+test('WhatsApp not connected: Codex is not asked, and the message is answered once it is back', async () => {
+  const s = await setup()
+  await s.a.tick()
+  s.gw.state = 'reconnecting'
+  ownerSays(s.gw, 'N1', 'question while offline', T0 + 50)
+  for (let i = 0; i < 3; i++) await s.a.tick()
+  assert.equal(s.calls.length, 0)
+  s.gw.state = 'open'
+  await s.a.tick()
+  assert.equal(s.calls.length, 1)
+  assert.deepEqual(textsToMe(s.sock), ['ok 1'])
+})
+
+test('a confirmed row whose write broke off is reported once after a restart and never written again', async () => {
+  const home = tmpHome()
+  const g = await openGateway({ config: makeConfig({ sending: { enabled: true } }), home })
+  const sheets = fakeSheets()
+  const s1 = await setup({ home, ctx: g, sheets, brain: { answer: async () => answer('Ready.', { sheetWrite: CARD }) } })
+  await s1.a.tick()
+  ownerSays(g.gw, 'P1', 'add Meera', T0 + 50)
+  await s1.a.tick()
+  // The power goes while the sheet is being written.
+  sheets.append = async () => { throw Object.assign(new Error('power cut'), { fatal: true }) }
+  ownerSays(g.gw, 'P2', 'yes', T0 + 110)
+  s1.clock.now = (T0 + 120) * 1000
+  await assert.rejects(s1.a.tick(), /power cut/)
+  const s2 = await setup({ home, ctx: g, sheets, clock: { now: (T0 + 130) * 1000 } })
+  await s2.a.tick()
+  ownerSays(g.gw, 'P3', 'what next', T0 + 140)
+  s2.clock.now = (T0 + 150) * 1000
+  await s2.a.tick()
+  const texts = textsToMe(g.sock)
+  assert.equal(texts.filter(t => /cannot tell whether it went in/.test(t)).length, 1)
+  assert.equal(sheets.rows.length, 0)
+  // The conversation file shows the yes, so Codex does not see an open question.
+  assert.match(fs.readFileSync(s2.P.conversation, 'utf8'), /"yes"/)
+})
+
+test('a sheet that does not answer during a confirmed write: one plain line to look at the sheet', async () => {
+  const sheets = fakeSheets()
+  sheets.append = async () => { throw new Error('could not reach the sheet\'s script (timeout)') }
+  const s = await setup({ sheets, brain: { answer: async () => answer('Ready.', { sheetWrite: CARD }) } })
+  await s.a.tick()
+  ownerSays(s.gw, 'Q1', 'add Meera', T0 + 50)
+  await s.a.tick()
+  ownerSays(s.gw, 'Q2', 'yes', T0 + 110)
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.match(textsToMe(s.sock).at(-1), /could not confirm that the row went in.*look at "Customers 2026" › Members/s)
+})
+
+test('another person\'s document: the name and details stay out of the conversation file', async () => {
+  const sheets = fakeSheets()
+  const s = await setup({ sheets, brain: { answer: async () => answer('Name: Meera Testwala, City Exampur', { sheetWrite: CARD, identityDocument: true }) } })
+  await s.a.tick()
+  ownerSays(s.gw, 'C1', 'card of Meera Testwala, add her', T0 + 50)
+  await s.a.tick()
+  ownerSays(s.gw, 'C2', 'yes', T0 + 110)
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.equal(sheets.rows.length, 1)
+  assert.doesNotMatch(fs.readFileSync(s.P.conversation, 'utf8'), /Meera|Exampur|7305/)
+})

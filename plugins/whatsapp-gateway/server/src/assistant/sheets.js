@@ -114,10 +114,14 @@ export class Sheets {
   }
 
   // A new or updated sheet from its web app address. Returns the sheet as stored.
-  async connect(scriptUrl) {
+  // A sheet that is already connected with another script address is not replaced unless asked
+  // ({ replace: true }, after the owner's yes): then it returns { conflict: true, name }.
+  async connect(scriptUrl, { replace = false } = {}) {
     const info = await this.call(scriptUrl, { op: 'info' })
     const sheet = { name: info.name, url: info.url, id: info.id, tabs: info.tabs.map(t => ({ name: t.name, headers: t.headers.map(h => String(h).trim()) })), scriptUrl }
     const d = this.data()
+    const old = d.sheets.find(s => s.id === sheet.id)
+    if (old && old.scriptUrl !== scriptUrl && !replace) return { conflict: true, name: old.name }
     this.save({ ...d, sheets: [...d.sheets.filter(s => s.id !== sheet.id), sheet] })
     return sheet
   }

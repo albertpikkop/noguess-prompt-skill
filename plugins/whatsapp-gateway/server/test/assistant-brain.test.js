@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpHome, withEnv } from './helpers.js'
-import { CodexBrain, execArgs, parseAnswer, refusedFlag } from '../src/assistant/brain.js'
+import { CodexBrain, execArgs, parseAnswer, refusedFlag, DISABLED_FEATURES } from '../src/assistant/brain.js'
 import { findCodex, launchFor, loginStatus } from '../src/assistant/codex.js'
 import { buildPrompt } from '../src/assistant/prompt.js'
 import { assistantPaths, ensureFolders, SETTINGS_DEFAULTS } from '../src/assistant/home.js'
@@ -35,7 +35,9 @@ test('the exec call: ephemeral, no user config, read-only, apps off, photo attac
   const [c] = calls(log)
   for (const f of ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--output-schema', '--output-last-message']) assert.ok(c.args.includes(f), f)
   assert.equal(c.args[c.args.indexOf('--sandbox') + 1], 'read-only')
-  assert.equal(c.args[c.args.indexOf('--disable') + 1], 'apps')
+  // Every tool off: no shell, browser, computer use, plugins or apps, so nothing on the disk is read.
+  const off = c.args.flatMap((a, i) => (a === '--disable' ? [c.args[i + 1]] : []))
+  for (const f of ['shell_tool', 'unified_exec', 'computer_use', 'browser_use', 'plugins', 'apps']) assert.ok(off.includes(f), f)
   assert.equal(c.args[c.args.indexOf('--image') + 1], photo)
   assert.equal(c.args.at(-1), '-')
   assert.match(c.input, /You are Sarthi/)
@@ -52,6 +54,15 @@ test('a flag this Codex does not know is left out and remembered; a missing mode
   const last = calls(log).at(-1)
   assert.ok(!last.args.includes('--no-read-memories'))
   assert.ok(!last.args.includes('--model'))
+})
+
+test('a tool name this Codex does not know is left out alone; the other tools stay off', async () => {
+  const { b, saved, log } = brainIn(tmpHome())
+  await withEnv({ FAKE_CODEX_LOG: log, FAKE_CODEX_UNKNOWN_FEATURE: 'in_app_browser,browser_use_external' }, () => b.answer({ items: [{ kind: 'text', text: 'hi' }], images: [], memory: '', conversation: [] }))
+  assert.deepEqual(saved.at(-1), { codexDroppedFlags: ['feature:in_app_browser', 'feature:browser_use_external'] })
+  const last = calls(log).at(-1)
+  const off = last.args.flatMap((a, i) => (a === '--disable' ? [last.args[i + 1]] : []))
+  assert.deepEqual(off, DISABLED_FEATURES.filter(f => !['in_app_browser', 'browser_use_external'].includes(f)))
 })
 
 test('a required flag missing means Codex is too old: said plainly', async () => {

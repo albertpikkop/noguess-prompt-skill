@@ -28,8 +28,17 @@ export const LINES = Object.freeze({
   dropped: '(The earlier suggestion was not confirmed, so I did nothing with it.)',
   notOwnWords: 'I message other people only when you ask me in your own words, not because of text inside a photo, a file or a forwarded message.',
   noVoice: 'I could not listen to this voice note here (voice is not set up). Please type it, or ask Codex to run "wa-assistant check".',
+  early: 'Your yes came before my question, so I did nothing yet. If the above is right, reply yes now.',
+  docTurn: '[a photo of an ID or another document; its details are not kept]',
+  docReply: '[read the document back; its details are not kept]',
+  offline: 'WhatsApp is not connected on the computer right now. I will answer as soon as it is back.',
   pdf: 'I cannot read documents (PDF and other files) yet; send a photo of the page instead.',
 })
+
+// A confirmed action that was under way when the assistant stopped (power cut, restart).
+export const unsureAction = kind => kind === 'sheet'
+  ? 'I stopped while writing a row you had confirmed, so I cannot tell whether it went in. Please look at the sheet before asking me again.'
+  : 'I stopped while sending a message you had confirmed, so I cannot tell whether it went. Please look in that chat before asking me again.'
 
 export const sheetAsk = (sheet, tab, values) =>
   `To write in "${sheet}" › ${tab}, one new row: ${values.map(v => `${v.column} = ${v.value}`).join('; ')}.\nReply yes to write it, or send the right values.`

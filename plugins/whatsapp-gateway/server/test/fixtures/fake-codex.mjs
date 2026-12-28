@@ -17,6 +17,9 @@ process.stdin.on('end', () => {
   for (const bad of (process.env.FAKE_CODEX_REFUSE || '').split(',').filter(Boolean)) {
     if (args.includes(bad)) { process.stderr.write(`error: unexpected argument '${bad}' found\n`); process.exit(2) }
   }
+  for (const f of (process.env.FAKE_CODEX_UNKNOWN_FEATURE || '').split(',').filter(Boolean)) {
+    if (args.some((a, i) => a === '--disable' && args[i + 1] === f)) { process.stderr.write(`Error: Unknown feature flag: ${f}\n`); process.exit(1) }
+  }
   if (mode === 'no-model' && args.includes('--model')) { process.stderr.write('ERROR: The model `gpt-6-luna` does not exist or you do not have access to it.\n'); process.exit(1) }
   if (mode === 'limit') { process.stderr.write("ERROR: You've hit your usage limit. Try again later.\n"); process.exit(1) }
   const out = args[args.indexOf('--output-last-message') + 1]
