@@ -49,11 +49,12 @@ const dropStateLock = lock => { try { fs.rmSync(lock, { force: true }) } catch {
 function withStateLock(U, fn) {
   ensurePrivateDir(U.dir)
   const lock = `${U.state}.lock`
-  for (let i = 0; ; i++) {
+  const until = Date.now() + 8000
+  for (;;) {
     try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); break } catch (e) {
       if (!BUSY.has(e.code)) throw e
-      // About 8 s at most, whatever the reason: a lock that cannot be taken is said, never waited on forever.
-      if (i > 1600) throw new Error(`${path.basename(lock)} could not be taken (${e.code}); nothing was changed`)
+      // 8 s at most, whatever the reason: a lock that cannot be taken is said, never waited on forever.
+      if (Date.now() > until) throw new Error(`${path.basename(lock)} could not be taken (${e.code}); nothing was changed`)
       let age = 0
       try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { pause(5); continue }
       if (age > 2000) dropStateLock(lock)
