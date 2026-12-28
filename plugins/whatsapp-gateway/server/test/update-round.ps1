@@ -4,11 +4,12 @@
 # in the given shell (powershell = Windows PowerShell 5.1, or pwsh) with stdout and stderr
 # redirected. Checks: it finishes, says the limit was lifted, keeps every file it did not
 # install, keeps every setting, and the service now runs the new code.
-#   pwsh -File update-round.ps1 -Shell powershell -OldSrc <checkout of the old version> -NewSrc <this checkout>
+#   pwsh -File update-round.ps1 -Shell powershell -OldSrc <checkout of the old version> [-OldVersion 0.1.0] -NewSrc <this checkout>
 # Uses the real home folder: run it on a throwaway CI machine, or with HOME set to a temp folder.
 param(
   [Parameter(Mandatory)] [string]$Shell,
   [Parameter(Mandatory)] [string]$OldSrc,
+  [string]$OldVersion = '0.1.0',
   [Parameter(Mandatory)] [string]$NewSrc,
   [switch]$NoUserPath   # remove the user's own Path variable first (restored afterwards)
 )
@@ -31,7 +32,7 @@ $oldRun = Invoke-Piped 'pwsh' @('-NoProfile', '-File', (Join-Path $OldSrc 'plugi
 Write-Host ("note old install: ended {0} after {1:N1} s, pipes closed {2} after {3:N1} s, exit {4}" -f $oldRun.Exited, $oldRun.ExitAt, $oldRun.PipesClosed, $oldRun.ClosedAt, $oldRun.Code)
 if (-not (Test-Path -LiteralPath (Join-Path $W 'service.json'))) { Fail 'the old install did not start its service' }
 $old = Json 'service.json'
-if ($old.version -ne '0.1.0') { Fail "the old service is $($old.version), not 0.1.0" }
+if ($old.version -ne $OldVersion) { Fail "the old service is $($old.version), not $OldVersion" }
 Ok "old service $($old.version) running, pid $($old.pid)"
 
 # 2. What the owner made: their own agent, a session, history, media, and settings.

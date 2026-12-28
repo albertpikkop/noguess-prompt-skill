@@ -165,12 +165,12 @@ async function main() {
     case 'stop': {
       const s = runtime.currentService()
       if (!(await runtime.healthy(s))) return console.log('Not running.')
-      await runtime.rpc('shutdown', {}, { start: false })
+      await runtime.stopService(s)
       return console.log('Stopped.')
     }
     case 'restart': {
       const s = runtime.currentService()
-      if (await runtime.healthy(s)) { await runtime.rpc('shutdown', {}, { start: false }); await sleep(1500) }
+      if (await runtime.healthy(s)) await runtime.stopService(s)
       const n = await runtime.ensureService(); return print({ running: true, pid: n.pid })
     }
     case 'run': {
