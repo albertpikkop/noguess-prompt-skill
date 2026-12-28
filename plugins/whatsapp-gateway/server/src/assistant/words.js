@@ -16,6 +16,8 @@ function clean(text) {
 const CHECK = new Set(['check yourself', 'check', 'self check', 'selfcheck', 'test yourself', 'khud ko check karo', 'apne aap ko check karo', 'apna check karo', 'check karo', 'जाँच करो', 'खुद को चेक करो', 'ਆਪਣੇ ਆਪ ਨੂੰ ਚੈੱਕ ਕਰੋ', 'ਚੈੱਕ ਕਰੋ'])
 const FIX = new Set(['fix yourself', 'repair yourself', 'fix', 'khud ko theek karo', 'apne aap ko theek karo', 'theek karo', 'thik karo', 'खुद को ठीक करो', 'ठीक करो', 'ਆਪਣੇ ਆਪ ਨੂੰ ਠੀਕ ਕਰੋ', 'ਠੀਕ ਕਰੋ'])
 
+const RESUME = new Set(['start again', 'resume', 'start answering', 'wapas shuru karo', 'phir se shuru karo', 'shuru karo', 'chalu karo', 'फिर से शुरू करो', 'शुरू करो', 'चालू करो', 'ਫਿਰ ਤੋਂ ਸ਼ੁਰੂ ਕਰੋ', 'ਸ਼ੁਰੂ ਕਰੋ'])
+export const isResume = text => RESUME.has(clean(text))
 export const isCheck = text => CHECK.has(clean(text))
 export const isFix = text => FIX.has(clean(text))
 export const isYes = text => YES.has(clean(text))
@@ -32,6 +34,8 @@ export const LINES = Object.freeze({
   docTurn: '[a photo of an ID or another document; its details are not kept]',
   docReply: '[read the document back; its details are not kept]',
   offline: 'WhatsApp is not connected on the computer right now. I will answer as soon as it is back.',
+  paused: 'Another assistant is also answering in this chat, so I stopped, to avoid double answers. When only I should answer, write here: start again\n(Is chat mein koi aur assistant bhi jawab de raha hai, isliye maine rok diya. Sirf main jawab doon, to likhiye: start again)',
+  resumed: 'I am answering again. (Main phir se jawab de raha hoon.)',
   pdf: 'I cannot read documents (PDF and other files) yet; send a photo of the page instead.',
 })
 
@@ -40,8 +44,12 @@ export const unsureAction = kind => kind === 'sheet'
   ? 'I stopped while writing a row you had confirmed, so I cannot tell whether it went in. Please look at the sheet before asking me again.'
   : 'I stopped while sending a message you had confirmed, so I cannot tell whether it went. Please look in that chat before asking me again.'
 
-export const sheetAsk = (sheet, tab, values) =>
-  `To write in "${sheet}" › ${tab}, one new row: ${values.map(v => `${v.column} = ${v.value}`).join('; ')}.\nReply yes to write it, or send the right values.`
+export const sheetAsk = (rows, check = []) => {
+  const one = r => `"${r.sheet}" › ${r.tab}: ${r.values.map(v => `${v.column} = ${v.value}`).join('; ')}`
+  const head = rows.length === 1 ? `To write in ${one(rows[0])}.` : `To write ${rows.length} rows:\n${rows.map((r, i) => `${i + 1}. ${one(r)}`).join('\n')}`
+  const care = check.length ? `\nPlease check ${check.join(', ')}: I was not sure.` : ''
+  return `${head}${care}\nReply yes to write ${rows.length === 1 ? 'it' : 'them'}, or send the right values.`
+}
 
 export const sendAsk = (name, text) => `To send to ${name}:\n"${text}"\nReply yes to send it, or tell me what to change.`
 

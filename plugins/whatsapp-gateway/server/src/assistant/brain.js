@@ -14,7 +14,11 @@ import { ANSWER_SCHEMA, buildPrompt } from './prompt.js'
 import { runProgram } from './codex.js'
 
 // Left out (and remembered) when this Codex does not know them; the rest are required.
-const OPTIONAL = ['--output-schema', '--disable', '--no-read-memories', '--ignore-rules', '--model', '--effort']
+// --disable is required: without it Codex's shell could read files on this computer.
+const OPTIONAL = ['--output-schema', '--no-read-memories', '--ignore-rules', '--model', '--effort']
+// A feature this Codex does not know cannot be on, so its name is left out; but a Codex with no
+// "shell_tool" switch may well have a shell, so then it is not used at all.
+const MUST_SWITCH_OFF = ['shell_tool']
 // Every tool Codex could use on this computer. One this Codex does not know is left out (and remembered).
 export const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'browser_use', 'browser_use_external', 'computer_use', 'in_app_browser', 'image_generation', 'plugins', 'memories', 'apps']
 
@@ -52,7 +56,7 @@ function fill(o) {
     reply: typeof x.reply === 'string' ? x.reply : '',
     unsure: Array.isArray(x.unsure) ? x.unsure.map(String) : [],
     remember: Array.isArray(x.remember) ? x.remember.filter(n => n && typeof n.text === 'string') : [],
-    sheetWrite: x.sheetWrite && typeof x.sheetWrite === 'object' ? x.sheetWrite : null,
+    sheetWrites: (Array.isArray(x.sheetWrites) ? x.sheetWrites : x.sheetWrite ? [x.sheetWrite] : []).filter(w => w && typeof w === 'object' && Array.isArray(w.values)).slice(0, 10),
     sendToOther: x.sendToOther && typeof x.sendToOther === 'object' ? x.sendToOther : null,
     voiceReply: x.voiceReply === true, heardUnclear: x.heardUnclear === true, identityDocument: x.identityDocument === true,
   }
@@ -99,6 +103,7 @@ export class CodexBrain {
         const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: prompt, timeoutMs: this.settings.codexTimeoutMs, cwd: turnDir })
         if (r.code === 0 && fs.existsSync(outFile)) return parseAnswer(fs.readFileSync(outFile, 'utf8'))
         const feature = unknownFeature(r.stderr)
+        if (feature && MUST_SWITCH_OFF.includes(feature)) throw new Error(`this Codex cannot switch off its shell, so I do not use it; ask Codex to run "codex update"`)
         if (feature && DISABLED_FEATURES.includes(feature) && !this.settings.codexDroppedFlags.includes(`feature:${feature}`)) {
           this.drop(`feature:${feature}`)
           continue

@@ -49,9 +49,9 @@ export function readyBatch(candidates, now, groupMs, maxWaitMs = 30000) {
 
 // Answers in the self-chat that another agent sent through the gateway after this assistant was
 // switched on: then two assistants would answer the owner.
-// Only an answer that follows an owner message within two minutes counts: a report the owner's
+// Only an answer that follows an owner message within ten minutes counts: a report the owner's
 // own Codex sent to the self-chat on request is not an assistant answering.
-export function foreignAnswers(messages, state, windowMs = 120000) {
+export function foreignAnswers(messages, state, windowMs = 600000) {
   const ours = new Set(state.ours)
   const since = state.startedAt || 0
   let lastOwner = -Infinity

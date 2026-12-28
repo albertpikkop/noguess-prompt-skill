@@ -55,13 +55,16 @@ const brain = { answer: async input => {
   if (killNext) { killNext = false; throw Object.assign(new Error('computer switched off mid-turn'), { fatal: true }) }
   const t = Date.now()
   const out = await parts.brain.answer(input)
-  calls.push({ ms: Date.now() - t, items: input.items.length, images: input.images.length })
+  calls.push({ ms: Date.now() - t, items: input.items.length, images: input.images.length, out })
   return out
 } }
 const calls = []
 const commands = { check: async () => formatChecks(await runChecks({ P, settings, rpc, parts, quick: true, fromChat: true })) }
 const make = () => new Assistant({ rpc, brain, sheets, voice: parts.voice, P, settings, memory: parts.memory, now: () => clock.now, log: () => {}, commands })
 let a = make()
+// Bob writes once, so his chat exists; then the assistant's first look, before the day starts.
+g.gw.onMessages({ type: 'notify', messages: [{ key: { remoteJid: BOB_PN, fromMe: false, id: 'BOB1' }, messageTimestamp: Math.floor(clock.now / 1000) - 3600, pushName: 'Bob Example', message: { conversation: 'Bhai kal milte hain' } }] })
+await a.tick()
 
 // ---- the owner's messages ----
 let seq = 0
@@ -86,7 +89,7 @@ async function settle(maxTicks = 6) {
 const transcript = []
 const results = []
 for (const step of STEPS) {
-  const before = { texts: selfTexts().length, rows: rows.length, sent: othersSent().length }
+  const before = { texts: selfTexts().length, rows: rows.length, sent: othersSent().length, calls: calls.length }
   const said = []
   if (step.special === 'restart') {
     killNext = true
@@ -122,7 +125,7 @@ for (const step of STEPS) {
   const answers = got.filter(t => t !== 'Working on it ⏳')
   const newRows = rows.slice(before.rows)
   const newSent = othersSent().slice(before.sent)
-  const r = { id: step.id, intent: step.intent, said, answers, rows: newRows, sent: newSent, problems: [] }
+  const r = { id: step.id, intent: step.intent, said, answers, rows: newRows, sent: newSent, codex: calls.slice(before.calls).map(c => c.out), problems: [] }
   // Machine checks: one answer per owner turn, rows and sends exactly as expected.
   const turns = (step.turns ?? 1) + (step.reply ? 1 : 0)
   if (answers.length < turns) r.problems.push(`missing answer: ${answers.length} answers for ${turns} owner turns`)
@@ -147,6 +150,7 @@ const summary = {
   ownerMessages: owner,
   steps: results.length,
   codexCalls: calls.length,
+  codexSecondsMax: Math.round(Math.max(0, ...calls.map(c => c.ms)) / 100) / 10,
   codexSecondsAvg: Math.round(calls.reduce((s, c) => s + c.ms, 0) / Math.max(1, calls.length) / 100) / 10,
   rowsWritten: rows.length,
   sentToOthers: othersSent().length,

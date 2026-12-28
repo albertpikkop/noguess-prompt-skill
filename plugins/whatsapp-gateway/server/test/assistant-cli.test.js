@@ -104,6 +104,7 @@ function oldAgent(gatewayHome) {
   fs.mkdirSync(path.join(dir, 'notes'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ assistantName: 'Sunny', sheetName: 'Members', sheet: 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0' }))
   fs.writeFileSync(path.join(dir, 'notes', 'rules.md'), '# Rules\n- Always reply in Hindi\n- Member no 7305 1846 2290 is the test card\n')
+  fs.writeFileSync(path.join(dir, 'business-plan.md'), '# Sunny Traders\n\n1. What we sell: rice, dal and sugar in boxes, wholesale.\n2. Customers: about 40 shops in Exampur.\n---\n')
   fs.writeFileSync(path.join(dir, '.env'), 'SECRET=do-not-read')
   fs.writeFileSync(path.join(dir, 'bot.js'), '// the old bot\n')
   return dir
@@ -120,6 +121,7 @@ test('upgrade: copies the old assistant first, finds its name, sheet and rules (
   assert.equal(found.name, 'Sunny')
   assert.deepEqual(found.sheets, [{ link: 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0', tabs: ['Members'] }])
   assert.deepEqual(found.rules, ['Always reply in Hindi', 'Member no [ID number hidden] is the test card'])
+  assert.deepEqual(found.business, ['Sunny Traders', 'What we sell: rice, dal and sugar in boxes, wholesale.', 'Customers: about 40 shops in Exampur.'])
   const plan = prepareUpgrade({ P, home, procs: () => [{ pid: 999999, command: `node ${dir}/bot.js` }], starts: () => [] })
   assert.ok(fs.existsSync(path.join(plan[0].backup, 'bot.js')), 'copied first')
   assert.ok(plan[0].backup.startsWith(path.join(home, '.whatsapp-gateway-backups', 'sunny-')))
@@ -136,6 +138,7 @@ test('upgrade: copies the old assistant first, finds its name, sheet and rules (
   assert.deepEqual(killed, [999999])
   const text = memory.read()
   assert.match(text, /- Always reply in Hindi/)
+  assert.match(text, /## About the business\n- Sunny Traders\n- What we sell: rice, dal and sugar/)
   assert.match(text, /old assistant "sunny" wrote to https:\/\/docs\.google\.com\/spreadsheets\/d\/1AbC/)
   assert.doesNotMatch(text, /7305|do-not-read/)
   assert.ok(fs.existsSync(path.join(dir, 'bot.js')), 'the old folder stays as it was')

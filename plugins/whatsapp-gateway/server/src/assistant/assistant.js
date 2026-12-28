@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { loadState, saveState, ownerMessages, readyBatch, foreignAnswers, inflightAnswered, tsOf } from './state.js'
 import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
-import { LINES, isYes, isNo, isCheck, isFix, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
+import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
 import { SCRIPT_URL } from './sheets.js'
 
@@ -30,7 +30,7 @@ export class Assistant {
   save() { this.state = saveState(this.P, this.state) }
 
   status() {
-    return { paused: !!this.state.paused, pausedWhy: this.state.paused?.why || null, ...this.info, pending: this.pending ? this.pending.kind : null }
+    return { paused: !!this.state.paused, pausedWhy: this.state.paused?.why || null, ...this.info, pending: this.pending ? this.pending.actions.map(x => x.kind).join('+') : null }
   }
 
   // One look at the self-chat. Returns what it did, for the log and the tests.
@@ -43,12 +43,15 @@ export class Assistant {
     const messages = read.messages || []
     if (this.state.since == null) return this.firstLook(messages)
     this.recover(messages)
-    if (this.state.paused) return { paused: true }
+    if (this.state.paused) return this.whilePaused(messages)
+    // Two answers from another agent after the owner's messages: another assistant is answering
+    // here too. One alone may be the owner's own Codex sending something they asked for.
     const foreign = foreignAnswers(messages, this.state)
-    if (foreign.length) {
-      this.state.paused = { at: this.now(), why: 'Another assistant answered in your own chat. Only one may answer: stop the other one, then run "wa-assistant on" again.' }
+    if (foreign.length >= 2) {
+      this.state.paused = { at: this.now(), why: 'Another assistant answered in your own chat. Only one may answer: stop the other one, then write "start again" in your own chat.' }
       this.save()
       this.log('paused', { reason: 'foreign-answer', ids: foreign.map(m => m.id) })
+      await this.say(LINES.paused).catch(e => this.log('notice-error', { err: e.message }))
       return { paused: true }
     }
     const batch = readyBatch(ownerMessages(messages, this.state), this.now(), this.settings.groupSeconds * 1000)
@@ -65,6 +68,24 @@ export class Assistant {
     }
     this.info.waiting = null
     return this.handle(batch)
+  }
+
+  // Paused: the owner's messages are left to the other assistant, except "start again",
+  // "check yourself" and "fix yourself", which still work from the chat.
+  async whilePaused(messages) {
+    const batch = readyBatch(ownerMessages(messages, this.state), this.now(), this.settings.groupSeconds * 1000)
+    if (!batch) return { paused: true }
+    const only = batch.length === 1 && !batch[0].media && !batch[0].forwarded ? batch[0].text || '' : ''
+    if (only && (isCheck(only) || isFix(only))) return this.handle(batch)
+    if (only && isResume(only)) {
+      this.state = { ...this.state, paused: null, startedAt: this.now() }
+      this.finish(batch.map(m => m.id), tsOf(batch.at(-1)))
+      await this.say(LINES.resumed)
+      this.log('resumed', {})
+      return { resumed: true }
+    }
+    this.finish(batch.map(m => m.id), tsOf(batch.at(-1)))
+    return { paused: true }
   }
 
   firstLook(messages) {
@@ -104,6 +125,7 @@ export class Assistant {
   }
 
   async handle(batch) {
+    this.turn = (this.turn || 0) + 1
     const ids = batch.map(m => m.id)
     const lastTs = tsOf(batch.at(-1))
     this.state.inflight = { ids, lastTs, startedAt: this.now(), replied: [] }
@@ -134,6 +156,14 @@ export class Assistant {
     this.info.lastAnswerAt = new Date(this.now()).toISOString()
     this.log('answered', { ids, ms: Date.now() - started, kinds: reply?.kinds || [] })
     return { answered: ids }
+  }
+
+  // Names of the owner's chats, so a name said in another script ("एलिस") maps to the right chat.
+  async chatNames() {
+    try {
+      const list = await this.rpc('listChats', { limit: 150 })
+      return [...new Set((list || []).filter(c => c.name && !/^\+?\d+$/.test(c.name)).map(c => c.name))].slice(0, 150)
+    } catch { return [] }
   }
 
   // Messages that reached the chat before the question went out cannot be the answer to it.
@@ -169,7 +199,7 @@ export class Assistant {
     const items = await prepareItems(batch, { rpc: this.rpc, voice: this.voice, fetched })
     const out = await this.brain.answer({
       items, images: items.filter(i => i.image).map(i => i.image),
-      memory: this.memory.read(), conversation: this.memory.recent(16),
+      memory: this.memory.read(), conversation: this.memory.recent(60), chats: await this.chatNames(),
       sheets: this.sheets?.list?.() || [], droppedPending: !!pending, name: this.settings.name,
     })
     const text = await this.afterBrain(out, items, batch)
@@ -192,22 +222,25 @@ export class Assistant {
     }
     const keep = out.identityDocument ? (out.remember || []).filter(n => ['rule', 'row_format'].includes(n.kind)) : out.remember || []
     if (unclearVoice) return parts.filter(Boolean).join('\n')
-    // From a voice note nothing is written before the owner saw what was heard: a name or a rule
-    // for memory waits for the same yes as a row or a message.
+    // Memory holds rules Codex follows on every later turn, so a note goes in at once only from
+    // the owner's own typed words. From a voice note, a photo, a file or with a forwarded message
+    // in the batch it waits for the owner's yes; with no own words at all it is dropped.
     const voice = items.filter(i => i.kind === 'voice' && i.heard?.text)
-    const notes = voice.length ? keep : []
-    if (!voice.length) {
+    const typedOnly = items.every(i => i.kind === 'text' && !i.forwarded)
+    const notes = typedOnly || !ownerSpoke(items) ? [] : keep
+    if (typedOnly) {
       const added = this.memory.remember(keep)
       if (added.length) parts.push(`Noted in memory: ${added.map(a => a.text).join('; ')}`)
     }
     const actions = []
-    if (out.sheetWrite) actions.push(this.offerSheet(out.sheetWrite, out.unsure || []))
+    const writes = out.sheetWrites || (out.sheetWrite ? [out.sheetWrite] : [])
+    if (writes.length) actions.push(this.offerSheet(writes, out.unsure || []))
     if (out.sendToOther) actions.push(await this.offerSend(out.sendToOther, ownerSpoke(items)))
     if (notes.length) {
-      if (this.pending && this.pending.at === this.now()) this.pending = { ...this.pending, notes }
-      else this.setPending({ kind: 'notes', notes })
-      actions.push(`To note in memory: ${notes.map(n => n.text).join('; ')}${this.pending.kind === 'notes' ? '\nReply yes to note it.' : ' (with the same yes)'}`)
+      this.setPending({ kind: 'notes', notes })
+      actions.push(`To note in memory: ${notes.map(n => n.text).join('; ')}${this.pending.actions.length === 1 ? '\nReply yes to note it.' : ' (with the same yes)'}`)
     }
+    if (this.pending?.turn === this.turn && this.pending.actions.length > 1) actions.push('One yes does all of the above.')
     const offered = actions.filter(Boolean)
     if (voice.length && offered.length && !parts.some(p => voice.every(v => p.includes(v.heard.text)))) parts.unshift(`I heard: ${voice.map(v => `"${v.heard.text}"`).join(' ')}`)
     return [...parts, ...offered].filter(Boolean).join('\n\n')
@@ -228,12 +261,22 @@ export class Assistant {
     } catch (e) { return `That sheet is not connected: ${e.message}.` }
   }
 
-  offerSheet(w, unsure) {
-    if (unsure.length) return null
-    const r = checkSheetWrite(w, this.sheets)
-    if (r.error) return r.error
-    this.setPending({ kind: 'sheet', sheet: r.sheet, tab: r.tab, values: r.values })
-    return sheetAsk(r.sheet.name, r.tab, r.values)
+  // Rows Codex proposed, checked against the connected sheets. A field with an uncertain digit
+  // (a ? in it, or listed as unsure and holding digits) blocks the offer: the owner types it.
+  // An uncertain name is offered, marked for the owner to check before the yes.
+  offerSheet(writes, unsure) {
+    const rows = []
+    for (const w of writes) {
+      const r = checkSheetWrite(w, this.sheets)
+      if (r.error) return r.error
+      rows.push(r)
+    }
+    const doubtful = v => unsure.some(u => String(u).toLowerCase().includes(v.column.toLowerCase()))
+    const blocked = rows.flatMap(r => r.values.filter(v => v.value.includes('?') || (doubtful(v) && /\d/.test(v.value))))
+    if (blocked.length) return `I could not read ${[...new Set(blocked.map(v => v.column))].join(', ')} for sure, so nothing is ready to write. Please type ${blocked.length > 1 ? 'them' : 'it'} and I will show the row again.`
+    const check = [...new Set(rows.flatMap(r => r.values.filter(doubtful).map(v => `${v.column} "${v.value}"`)))]
+    this.setPending({ kind: 'sheet', rows: rows.map(r => ({ sheet: r.sheet, tab: r.tab, values: r.values })) })
+    return sheetAsk(rows.map(r => ({ sheet: r.sheet.name, tab: r.tab, values: r.values })), check)
   }
 
   // The chat is looked up now, so the read-back names exactly who would get it.
@@ -249,7 +292,13 @@ export class Assistant {
     return sendAsk(name, text)
   }
 
-  setPending(p) { this.pending = { ...p, at: this.now() }; this.lastAskAt = this.now() }
+  // Everything one answer offers waits for the same yes (a row and a message to the customer
+  // about it go together); a new answer replaces what an older one offered.
+  setPending(action) {
+    const same = this.pending && this.pending.turn === this.turn
+    this.pending = same ? { ...this.pending, actions: [...this.pending.actions, action] } : { actions: [action], at: this.now(), turn: this.turn }
+    this.lastAskAt = this.now()
+  }
 
   takePending() {
     const p = this.pending
@@ -260,12 +309,15 @@ export class Assistant {
   // A confirmed action. A marker (no values in it) is saved first: if the power goes in the middle,
   // the next run says it cannot tell whether it happened, and never does it again by itself.
   async runPending(p) {
-    if (p.kind === 'relink') return this.connectSheet(p.url, { replace: true })
-    const noted = p.notes?.length ? this.memory.remember(p.notes) : []
-    const notedLine = noted.length ? `Noted in memory: ${noted.map(a => a.text).join('; ')}` : ''
-    if (p.kind === 'notes') return notedLine || 'That was already in memory.'
-    const done = await this.runMarked(p)
-    return [done, notedLine].filter(Boolean).join('\n')
+    const lines = []
+    for (const x of p.actions) {
+      if (x.kind === 'relink') lines.push(await this.connectSheet(x.url, { replace: true }))
+      else if (x.kind === 'notes') {
+        const noted = this.memory.remember(x.notes)
+        lines.push(noted.length ? `Noted in memory: ${noted.map(a => a.text).join('; ')}` : 'That was already in memory.')
+      } else lines.push(await this.runMarked(x))
+    }
+    return lines.join('\n')
   }
 
   async runMarked(p) {
@@ -279,16 +331,9 @@ export class Assistant {
 
   async runAction(p) {
     if (p.kind === 'sheet') {
-      let r
-      try { r = await this.sheets.append(p.sheet, p.tab, Object.fromEntries(p.values.map(v => [v.column, v.value]))) } catch (e) {
-        if (e.fatal) throw e
-        this.log('sheet-error', { err: redact(e.message) })
-        return `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.`
-      }
-      const wrong = p.values.filter(v => String(r.readBack?.[v.column] ?? '').trim() !== String(v.value).trim())
-      const reads = p.values.map(v => `${v.column} = ${r.readBack?.[v.column] ?? ''}`).join('; ')
-      if (!wrong.length) return `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.`
-      return `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.`
+      const lines = []
+      for (const row of p.rows) lines.push(await this.writeRow(row))
+      return lines.join('\n')
     }
     if (p.kind === 'send') {
       let r
@@ -299,6 +344,21 @@ export class Assistant {
       return `Sent to ${p.name || r.chatName || p.to}. (WhatsApp took it; that does not mean it was read.)`
     }
     return LINES.notSent
+  }
+
+  // One confirmed row, written and read back. A sheet that does not answer is never retried by
+  // itself: the row may be in already.
+  async writeRow(p) {
+    let r
+    try { r = await this.sheets.append(p.sheet, p.tab, Object.fromEntries(p.values.map(v => [v.column, v.value]))) } catch (e) {
+      if (e.fatal) throw e
+      this.log('sheet-error', { err: redact(e.message) })
+      return `I could not confirm that the row went in (${e.message}). Please look at "${p.sheet.name}" › ${p.tab} before asking me again; I will not try again by myself.`
+    }
+    const wrong = p.values.filter(v => String(r.readBack?.[v.column] ?? '').trim() !== String(v.value).trim())
+    const reads = p.values.map(v => `${v.column} = ${r.readBack?.[v.column] ?? ''}`).join('; ')
+    if (!wrong.length) return `Done: "${p.sheet.name}" › ${p.tab}, row ${r.row} now reads: ${reads}.`
+    return `Written to "${p.sheet.name}" › ${p.tab}, row ${r.row}, but it reads back differently: ${wrong.map(v => `${v.column}: I wrote ${v.value}, the sheet shows ${r.readBack?.[v.column] ?? '(empty)'}`).join('; ')}. Please check that row.`
   }
 
   // "Working on it" once, at once for a photo or a voice note, else when the answer is slow.

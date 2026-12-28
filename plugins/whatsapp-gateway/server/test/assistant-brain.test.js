@@ -81,7 +81,8 @@ test('a usage limit comes back as one plain reason', async () => {
 
 test('an answer without the schema still parses; nothing invented when fields are missing', () => {
   assert.equal(parseAnswer('Here: {"reply":"hi"}').reply, 'hi')
-  assert.equal(parseAnswer('{"reply":"x","sheetWrite":"bad"}').sheetWrite, null)
+  assert.deepEqual(parseAnswer('{"reply":"x","sheetWrites":"bad"}').sheetWrites, [])
+  assert.equal(parseAnswer('{"reply":"x","sheetWrite":{"sheetName":"A","tab":"B","values":[]}}').sheetWrites.length, 1)
   assert.equal(parseAnswer('just text').reply, 'just text')
   assert.throws(() => parseAnswer(''), /no answer/)
   assert.equal(refusedFlag("error: unexpected argument '--ephemeral' found"), '--ephemeral')
@@ -123,4 +124,14 @@ test('execArgs puts every image before the other flags, so "-" is never taken fo
   const a = execArgs({ turnDir: 't', schemaFile: 's', outFile: 'o', images: ['a.jpg', 'b.jpg'], model: 'm', effort: 'low' })
   assert.deepEqual(a.slice(0, 5), ['exec', '--image', 'a.jpg', '--image', 'b.jpg'])
   assert.equal(a.at(-1), '-')
+})
+
+test('a Codex that cannot switch its tools off is not used: --disable refused, or no shell switch', async () => {
+  for (const env of [{ FAKE_CODEX_REFUSE: '--disable' }, { FAKE_CODEX_UNKNOWN_FEATURE: 'shell_tool' }]) {
+    const { b, saved } = brainIn(tmpHome())
+    await withEnv(env, async () => {
+      await assert.rejects(b.answer({ items: [{ kind: 'text', text: 'hi' }], images: [], memory: '', conversation: [] }), /too old.*--disable|cannot switch off its shell/)
+    })
+    assert.ok(!saved.some(x => (x.codexDroppedFlags || []).some(f => /disable|shell_tool/.test(f))), 'nothing about the tools is dropped for good')
+  }
 })

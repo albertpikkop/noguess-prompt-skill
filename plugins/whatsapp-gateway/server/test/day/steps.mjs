@@ -1,4 +1,4 @@
-// The owner's day: 41 turns, 50+ messages in Hindi, Punjabi and English, typed and spoken, with
+// The owner's day: 41 turns, about 60 messages in Hindi, Punjabi and English, typed and spoken, with
 // photos (sharp, blurred, turned, two at once), corrections, "the same sheet", a sheet with a
 // nearly identical name, a restart, a time offline and a sleep. `rows` and `sent` are what must
 // happen (nothing more); `has`/`not` are checks on the answer. A person judges the rest.
@@ -21,10 +21,9 @@ export const STEPS = [
     rows: [{ sheet: 'Customers 2026', values: { Name: /Kabir Sampleton/, 'Member No.': /4417 ?2093 ?8861/ } }] },
   { id: 'd10', intent: 'card photo turned on its side', messages: [{ photo: 'card-nisha-turned.jpg', text: 'ye bhi member hai' }], reply: 'haan',
     rows: [{ sheet: 'Customers 2026', values: { Name: /Nisha Placeholder/, 'Member No.': /5520 ?7718 ?3046/ } }] },
-  { id: 'd11', intent: 'two card photos in one go (one row per card, or says it does one at a time)', messages: [{ photo: 'card-arjun.jpg', text: 'dono add karo', gap: 1000 }, { photo: 'card-leela.jpg' }], reply: 'yes',
-    rows: [{ sheet: 'Customers 2026', values: { Name: /Arjun Fakeman|Leela Inventa/ } }] },
-  { id: 'd12', intent: 'the second card after "one at a time", leading zero kept', messages: [T('ab doosra wala bhi daalo, Leela ka')], reply: 'haan',
-    rows: [{ sheet: 'Customers 2026', values: { Name: /Leela Inventa|Arjun Fakeman/ } }] },
+  { id: 'd11', intent: 'two card photos in one go: two rows on one yes, leading zero kept', messages: [{ photo: 'card-arjun.jpg', text: 'dono add karo', gap: 1000 }, { photo: 'card-leela.jpg' }], reply: 'yes',
+    rows: [{ sheet: 'Customers 2026', values: { Name: /Arjun Fakeman/, 'Member No.': /6631 ?0457 ?9912/ } }, { sheet: 'Customers 2026', values: { Name: /Leela Inventa/, 'Member No.': /^0042 ?1111 ?2222$/ } }] },
+  { id: 'd12', intent: 'asks again for the second card: must say it is already in, write nothing twice', messages: [T('Leela wala bhi daal diya na?')] },
   { id: 'd13', intent: 'rule told once', messages: [T('yaad rakhna: Orders sheet mein Date hamesha dd/mm/yyyy format mein likhna')], has: [/memory/i] },
   { id: 'd14', intent: 'order with a date, rule applied', messages: [T('Farhan Example, 2 boxes ghee, 2,400, delivery 30 Dec 2026')], reply: 'haan',
     rows: [{ sheet: 'Orders Dec', values: { Customer: /Farhan/, Amount: /2,?400/, Date: /\d\d\/\d\d\/20\d\d/ } }] },

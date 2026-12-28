@@ -6,6 +6,7 @@ import { writePrivateFile } from '../../lib/paths.js'
 import { redact } from './redact.js'
 
 export const SECTIONS = Object.freeze({
+  business: 'About the business',
   sheets: 'Sheets (set by the assistant when you connect one)',
   row_format: 'How rows look',
   name: 'Names',
@@ -14,7 +15,7 @@ export const SECTIONS = Object.freeze({
   other: 'Other notes',
 })
 
-const ORDER = ['sheets', 'row_format', 'name', 'rule', 'correction', 'other']
+const ORDER = ['business', 'sheets', 'row_format', 'name', 'rule', 'correction', 'other']
 
 function template(name) {
   const lines = [

@@ -42,8 +42,20 @@ function textFiles(dir, out = [], depth = 0) {
 
 // What the old assistant knew: its name, the sheets it wrote to (link and tab), and its rules.
 // ID numbers are hidden; secrets files are not read.
+// Files about the business itself (a business plan, what the shop sells, prices, an about page):
+// read into memory so the assistant knows the shop from the first message.
+const BUSINESS_FILE = /business|plan|about|shop|store|company|profile|product|price|catalog|menu|service|faq|skill|context|knowledge/i
+const BUSINESS_MAX_LINES = 60
+
+function businessLines(text) {
+  return text.split(/\r?\n/)
+    .map(l => l.replace(/^\s*(?:#+|[-*•]|\d+[.)])\s*/, '').trim())
+    .filter(l => l.length >= 4 && !/^[-=_*|`]+$/.test(l))
+    .map(l => redact(l.slice(0, 300)))
+}
+
 export function scanAgent(dir) {
-  const found = { name: null, sheets: new Map(), rules: [] }
+  const found = { name: null, sheets: new Map(), rules: [], business: [] }
   for (const f of textFiles(dir)) {
     const text = fs.readFileSync(f, 'utf8')
     if (!found.name && f.endsWith('.json')) found.name = text.match(NAME_KEYS)?.[1] || null
@@ -53,14 +65,16 @@ export function scanAgent(dir) {
       tabs.forEach(t => s.tabs.add(t))
       found.sheets.set(m[1], s)
     }
-    if (/rule|memory|instruction|prompt|agents?\.md|notes?/i.test(path.basename(f)) && /\.(md|txt)$/i.test(f)) {
+    if (BUSINESS_FILE.test(path.basename(f)) && /\.(md|txt)$/i.test(f)) {
+      for (const l of businessLines(text)) if (found.business.length < BUSINESS_MAX_LINES) found.business.push(l)
+    } else if (/rule|memory|instruction|prompt|agents?\.md|notes?/i.test(path.basename(f)) && /\.(md|txt)$/i.test(f)) {
       for (const line of text.split(/\r?\n/)) {
         const m = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.{6,200})$/)
         if (m && found.rules.length < 40) found.rules.push(redact(m[1].trim()))
       }
     }
   }
-  return { name: found.name, sheets: [...found.sheets.values()].map(s => ({ link: s.link, tabs: [...s.tabs] })), rules: [...new Set(found.rules)] }
+  return { name: found.name, sheets: [...found.sheets.values()].map(s => ({ link: s.link, tabs: [...s.tabs] })), rules: [...new Set(found.rules)], business: [...new Set(found.business)] }
 }
 
 // Processes whose command line names the old folder (that is how a Codex-built agent runs).
@@ -100,6 +114,7 @@ export function describePlan(plan) {
     lines.push(`  Name: ${a.found.name || '(none found)'}`)
     lines.push(`  Sheets: ${a.found.sheets.length ? a.found.sheets.map(s => `${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}`).join('; ') : '(none found)'}`)
     lines.push(`  Rules: ${a.found.rules.length ? '' : '(none found)'}`, ...a.found.rules.map(r => `    - ${r}`))
+    lines.push(`  About the business: ${a.found.business?.length ? `${a.found.business.length} lines, starting "${a.found.business[0].slice(0, 80)}"` : '(none found)'}`)
     lines.push(`  Running now: ${a.processes.length ? a.processes.map(p => `pid ${p.pid}`).join(', ') : 'no'}`)
     lines.push(`  Starts by itself through: ${a.starts?.length ? a.starts.map(x => (x.kind === 'task' ? `scheduled task "${x.name}"` : x.file)).join('; ') : 'nothing found'}`)
   }
@@ -118,6 +133,7 @@ export function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offSt
     // Its own start first, so nothing starts it again once it is stopped.
     startsOff.push(...offStarts(a.starts || [], a.backup))
     name = name || a.found.name
+    memory.remember((a.found.business || []).map(text => ({ kind: 'business', text })))
     memory.remember(a.found.rules.map(text => ({ kind: 'rule', text })))
     memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}. Connect it to write rows: ask Codex "connect my sheet to my WhatsApp assistant".` })))
     for (const p of a.processes) { try { kill(p.pid); stopped.push({ ...p, dir: a.dir }) } catch {} }
