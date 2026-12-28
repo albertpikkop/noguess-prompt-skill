@@ -7,6 +7,7 @@ import { runProgram } from './codex.js'
 import { VOICE_FILES, DEFAULT_MODEL, DETECT_MODEL } from './voice-files.js'
 import { alive } from './control.js'
 import { isOggOpus, oggToWav } from './ogg-wav.js'
+import { withLearnedWords } from '../learn/words.js'
 
 // Windows' own voices through Windows.Media.SpeechSynthesis (it sees the Hindi voices Windows
 // installs with the Hindi speech pack, which the older System.Speech does not), with
@@ -121,7 +122,7 @@ export class Voice {
 
   async whisperOnce(wav, lang, base) {
     const args = ['-m', this.rel(this.modelFile()), '-f', this.rel(wav), '-l', lang, '-t', String(this.settings.voice?.threads || 4), '-ojf', '-of', this.rel(base), '-np']
-    const words = this.settings.voice?.prompt ?? BUSINESS_WORDS
+    const words = this.settings.voice?.prompt ?? withLearnedWords(BUSINESS_WORDS, this.P)
     if (words) args.push('--prompt', words)
     const r = await this.run(this.whisper(), args, { timeoutMs: 600000, cwd: this.whisperDir() })
     if (r.code !== 0) throw new Error(`whisper could not read it (${(r.stderr || '').trim().split('\n').at(-1) || `exit ${r.code}`})`)
