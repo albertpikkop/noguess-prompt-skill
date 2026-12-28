@@ -48,9 +48,8 @@ async function codex(parts, { quick, codexRun }) {
 }
 
 async function voiceIn(parts, { quick, codexRun = runProgram }) {
+  // WhatsApp voice notes need no ffmpeg (they are decoded in Node); the test note proves it.
   const v = parts.voice
-  const ff = await codexRun(v.ffmpeg, ['-version'], { timeoutMs: 20000 })
-  if (ff.code !== 0) return [bad('Voice notes', 'ffmpeg is missing, so I cannot listen to voice notes.', process.platform === 'win32' ? 'Ask Codex to run: winget install Gyan.FFmpeg' : 'Ask Codex to run: brew install ffmpeg')]
   const r = v.ready()
   if (!r.ok) return [bad('Voice notes', `Voice notes are not set up yet (missing ${r.missing.join(' and ')}).`, 'Say "fix yourself" here, or ask Codex to run: wa-assistant voice setup')]
   if (quick) return [ok('Voice notes', `Voice notes: ready (${v.modelName()}).`)]

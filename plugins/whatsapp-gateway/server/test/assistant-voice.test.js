@@ -19,10 +19,11 @@ function whisperJson(text, language, p = 0.9) {
 }
 
 // A fake run(): ffmpeg writes the wav, whisper writes <base>.json from the queue of answers.
-function fakeRun(answers, calls = []) {
+function fakeRun(answers, calls = [], detected = 'hi') {
   return async (cmd, args, opts) => {
     calls.push({ cmd, args, opts })
     if (/ffmpeg/.test(cmd)) { fs.writeFileSync(args.at(-1), 'WAV'); return { code: 0, stdout: '', stderr: '' } }
+    if (/whisper/.test(cmd) && args.includes('-dl')) return { code: 0, stdout: '', stderr: `whisper_full_with_state: auto-detected language: ${detected} (p = 0.93)\n` }
     if (/whisper/.test(cmd)) {
       const base = args[args.indexOf('-of') + 1]
       fs.writeFileSync(`${base}.json`, JSON.stringify(answers.shift()))
@@ -37,11 +38,12 @@ function fakeRun(answers, calls = []) {
   }
 }
 
-function readyVoice(over = {}) {
+function readyVoice(over = {}, { finder = true } = {}) {
   const P = ensureFolders(assistantPaths(tmpHome()))
   const v = new Voice({ P, settings: settings({ voice: { ...SETTINGS_DEFAULTS.voice, whisperPath: 'fake-whisper-cli' } }), ...over })
   fs.mkdirSync(path.dirname(v.modelFile()), { recursive: true })
   fs.writeFileSync(v.modelFile(), 'MODEL')
+  if (finder) fs.writeFileSync(v.detectFile(), 'MODEL')
   return { v, P }
 }
 
@@ -53,9 +55,34 @@ test('confidence and unclear: low word confidence, empty text or two words for a
   assert.equal(heardFrom(whisperJson('haan', 'hi'), { seconds: 12 }).unclear, true)
 })
 
-test('a voice note: ffmpeg to 16 kHz WAV, whisper with auto language; Urdu or another language is read again as Hindi', async () => {
+test('a voice note: ffmpeg to 16 kHz WAV, the small model finds the language, the big model writes it in that language', async () => {
+  for (const [found, used] of [['hi', 'hi'], ['en', 'en'], ['pa', 'pa'], ['ur', 'hi'], ['te', 'hi']]) {
+    const calls = []
+    const { v } = readyVoice({ run: fakeRun([whisperJson('आज तीन ऑर्डर आए, total 1200 rupees', used)], calls, found) })
+    const h = await v.transcribe('/media/note.ogg', { seconds: 3 })
+    assert.equal(h.text, 'आज तीन ऑर्डर आए, total 1200 rupees')
+    const ff = calls.find(c => /ffmpeg/.test(c.cmd))
+    assert.deepEqual(ff.args.slice(-7), ['-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', ff.args.at(-1)])
+    const w = calls.filter(c => /whisper/.test(c.cmd))
+    assert.equal(w.length, 2)
+    assert.equal(w[0].args[w[0].args.indexOf('-m') + 1], v.detectFile())
+    assert.equal(w[1].args[w[1].args.indexOf('-m') + 1], v.modelFile())
+    assert.equal(w[1].args[w[1].args.indexOf('-l') + 1], used, `${found} is written as ${used}`)
+    assert.deepEqual(fs.readdirSync(v.P.turns), [])
+  }
+})
+
+test('a fixed language skips the finder', async () => {
   const calls = []
-  const { v } = readyVoice({ run: fakeRun([whisperJson('آج تین آرڈر', 'ur'), whisperJson('आज तीन ऑर्डर आए', 'hi')], calls) })
+  const { v } = readyVoice({ run: fakeRun([whisperJson('ok', 'en')], calls) })
+  v.settings = { ...v.settings, voice: { ...v.settings.voice, language: 'en' } }
+  await v.transcribe('/x.ogg')
+  assert.deepEqual(calls.filter(c => /whisper/.test(c.cmd)).map(c => c.args[c.args.indexOf('-l') + 1]), ['en'])
+})
+
+test('without the finder: the big model detects; Urdu or another language is read again as Hindi', async () => {
+  const calls = []
+  const { v } = readyVoice({ run: fakeRun([whisperJson('آج تین آرڈر', 'ur'), whisperJson('आज तीन ऑर्डर आए', 'hi')], calls) }, { finder: false })
   const h = await v.transcribe('/media/note.ogg', { seconds: 3 })
   assert.equal(h.text, 'आज तीन ऑर्डर आए')
   assert.equal(h.language, 'hi')
@@ -67,8 +94,8 @@ test('a voice note: ffmpeg to 16 kHz WAV, whisper with auto language; Urdu or an
   assert.deepEqual(fs.readdirSync(v.P.turns), [])
 })
 
-test('Punjabi and English stay as they were heard', async () => {
-  const { v } = readyVoice({ run: fakeRun([whisperJson('ਅੱਜ ਤਿੰਨ ਆਰਡਰ ਆਏ', 'pa')]) })
+test('without the finder, Punjabi and English stay as they were heard', async () => {
+  const { v } = readyVoice({ run: fakeRun([whisperJson('ਅੱਜ ਤਿੰਨ ਆਰਡਰ ਆਏ', 'pa')]) }, { finder: false })
   assert.equal((await v.transcribe('/x.ogg')).language, 'pa')
 })
 
@@ -76,7 +103,7 @@ test('voice not set up, or no ffmpeg: a plain reason', async () => {
   const P = ensureFolders(assistantPaths(tmpHome()))
   const v = new Voice({ P, settings: settings({}), platform: 'win32' })
   assert.match(v.ready().missing.join(), /speech model/)
-  await assert.rejects(v.transcribe('/x.ogg'), /not set up yet.*voice setup/)
+  await assert.rejects(v.transcribe('/x.ogg'), /not set up yet.*fix yourself/)
   const { v: v2 } = readyVoice({ run: async () => ({ code: -1, stdout: '', stderr: 'spawn ffmpeg ENOENT' }) })
   await assert.rejects(v2.transcribe('/x.ogg'), /ffmpeg is not installed/)
 })
@@ -130,6 +157,7 @@ test('real whisper on the bundled check clip (only when WA_TEST_WHISPER_MODEL is
   const v = new Voice({ P, settings: settings({ voice: { ...SETTINGS_DEFAULTS.voice, model: path.basename(model, '.bin').replace(/^ggml-/, '') } }) })
   fs.mkdirSync(path.dirname(v.modelFile()), { recursive: true })
   fs.copyFileSync(model, v.modelFile())
+  if (process.env.WA_TEST_WHISPER_FINDER) fs.copyFileSync(process.env.WA_TEST_WHISPER_FINDER, v.detectFile())
   const t = Date.now()
   const h = await v.transcribe(VOICE_CHECK_CLIP, { seconds: 3 })
   process.stdout.write(`# real whisper: ${JSON.stringify(h)} in ${Date.now() - t} ms\n`)

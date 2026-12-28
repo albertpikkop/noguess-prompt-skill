@@ -99,7 +99,7 @@ ChatGPT plan, no API key and no paid service, and starts by itself when you log 
 - Other people: only when you ask in your own words, never because of text inside a photo, a
   file or a forwarded message; it shows the exact text and waits for your yes.
 - Voice notes: heard on this computer (whisper.cpp; the speech model downloads by itself once,
-  about 550 MB). When a note is unclear it tells you what it heard and does nothing else.
+  about 640 MB). When a note is unclear it tells you what it heard and does nothing else.
   Spoken answers, when you ask for them, use your computer's own voice.
 - "check yourself" in the chat tests every part and says in plain words what is missing;
   "fix yourself" repairs what it can. In a terminal: `wa-assistant check`.

@@ -50,7 +50,7 @@ async function on() {
   const r = await ensureRunning(P)
   console.log(`The WhatsApp assistant "${settings.name}" is on (pid ${r.pid}). It starts by itself when you log in (${auto}).`)
   console.log(`Its memory is a plain file you can read: ${parts.memory.P.memory}`)
-  if (!parts.voice.ready().ok) console.log('Voice notes: the speech model downloads in the background now (about 550 MB, once). "wa-assistant check" shows when it is ready.')
+  if (!parts.voice.ready().ok) console.log('Voice notes: the speech model downloads in the background now (about 640 MB, once). "wa-assistant check" shows when it is ready.')
   const own = findOwnAgents(P.gatewayHome)
   if (own.length) console.log(`Note: another assistant folder is here (${own.map(o => o.name).join(', ')}). If it still answers, run "wa-assistant upgrade" so only one answers.`)
   console.log(TRY)

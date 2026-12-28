@@ -191,13 +191,26 @@ export class Assistant {
       parts.push('Is that right? Tell me again in text if not; I have done nothing yet.')
     }
     const keep = out.identityDocument ? (out.remember || []).filter(n => ['rule', 'row_format'].includes(n.kind)) : out.remember || []
-    const added = this.memory.remember(keep)
-    if (added.length) parts.push(`Noted in memory: ${added.map(a => a.text).join('; ')}`)
     if (unclearVoice) return parts.filter(Boolean).join('\n')
+    // From a voice note nothing is written before the owner saw what was heard: a name or a rule
+    // for memory waits for the same yes as a row or a message.
+    const voice = items.filter(i => i.kind === 'voice' && i.heard?.text)
+    const notes = voice.length ? keep : []
+    if (!voice.length) {
+      const added = this.memory.remember(keep)
+      if (added.length) parts.push(`Noted in memory: ${added.map(a => a.text).join('; ')}`)
+    }
     const actions = []
     if (out.sheetWrite) actions.push(this.offerSheet(out.sheetWrite, out.unsure || []))
     if (out.sendToOther) actions.push(await this.offerSend(out.sendToOther, ownerSpoke(items)))
-    return [...parts, ...actions].filter(Boolean).join('\n\n')
+    if (notes.length) {
+      if (this.pending && this.pending.at === this.now()) this.pending = { ...this.pending, notes }
+      else this.setPending({ kind: 'notes', notes })
+      actions.push(`To note in memory: ${notes.map(n => n.text).join('; ')}${this.pending.kind === 'notes' ? '\nReply yes to note it.' : ' (with the same yes)'}`)
+    }
+    const offered = actions.filter(Boolean)
+    if (voice.length && offered.length && !parts.some(p => voice.every(v => p.includes(v.heard.text)))) parts.unshift(`I heard: ${voice.map(v => `"${v.heard.text}"`).join(' ')}`)
+    return [...parts, ...offered].filter(Boolean).join('\n\n')
   }
 
   // The owner pasted the address of the script in their sheet: check it answers, then list the
@@ -248,6 +261,14 @@ export class Assistant {
   // the next run says it cannot tell whether it happened, and never does it again by itself.
   async runPending(p) {
     if (p.kind === 'relink') return this.connectSheet(p.url, { replace: true })
+    const noted = p.notes?.length ? this.memory.remember(p.notes) : []
+    const notedLine = noted.length ? `Noted in memory: ${noted.map(a => a.text).join('; ')}` : ''
+    if (p.kind === 'notes') return notedLine || 'That was already in memory.'
+    const done = await this.runMarked(p)
+    return [done, notedLine].filter(Boolean).join('\n')
+  }
+
+  async runMarked(p) {
     this.state = { ...this.state, action: { kind: p.kind, at: this.now() } }
     this.save()
     const r = await this.runAction(p) // a crash here leaves the marker for the next run

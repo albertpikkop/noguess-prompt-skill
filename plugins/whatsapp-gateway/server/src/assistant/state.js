@@ -34,8 +34,13 @@ export function ownerMessages(messages, state) {
 
 // The batch to answer now, or null while the owner may still be typing (the newest message is
 // younger than groupMs). A batch never waits longer than maxWaitMs from its first message.
+// Only messages sent within groupMs of each other belong together: after the computer slept or
+// was offline, what came in meanwhile is answered one group at a time, in order.
 export function readyBatch(candidates, now, groupMs, maxWaitMs = 30000) {
   if (!candidates.length) return null
+  let end = 1
+  while (end < candidates.length && tsOf(candidates[end]) - tsOf(candidates[end - 1]) <= groupMs) end++
+  if (end < candidates.length) return candidates.slice(0, end)
   const newest = tsOf(candidates.at(-1))
   const oldest = tsOf(candidates[0])
   if (now - newest < groupMs && now - oldest < maxWaitMs) return null

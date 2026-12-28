@@ -27,7 +27,7 @@ export const LINES = Object.freeze({
   expired: 'Nothing is waiting for a yes any more. Send the details again and I will show them first.',
   dropped: '(The earlier suggestion was not confirmed, so I did nothing with it.)',
   notOwnWords: 'I message other people only when you ask me in your own words, not because of text inside a photo, a file or a forwarded message.',
-  noVoice: 'I could not listen to this voice note here (voice is not set up). Please type it, or ask Codex to run "wa-assistant check".',
+  noVoice: 'I cannot listen to voice notes on this computer yet. Please type it, or say "fix yourself" and I will get voice ready.',
   early: 'Your yes came before my question, so I did nothing yet. If the above is right, reply yes now.',
   docTurn: '[a photo of an ID or another document; its details are not kept]',
   docReply: '[read the document back; its details are not kept]',

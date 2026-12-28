@@ -4,7 +4,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { runProgram } from './codex.js'
-import { VOICE_FILES, DEFAULT_MODEL } from './voice-files.js'
+import { VOICE_FILES, DEFAULT_MODEL, DETECT_MODEL } from './voice-files.js'
+import { isOggOpus, oggToWav } from './ogg-wav.js'
 
 // Windows' own voices through Windows.Media.SpeechSynthesis (it sees the Hindi voices Windows
 // installs with the Hindi speech pack, which the older System.Speech does not), with
@@ -62,6 +63,11 @@ export function heardFrom(json, { seconds = 0, threshold = 0.55 } = {}) {
   return { text, language, confidence: Math.round(conf * 100) / 100, unclear: !text || conf < threshold || tooShort }
 }
 
+// Words a shop owner says, given to whisper as a hint. Measured: without it a note saying
+// "add 20 boxes to the stock sheet" came out as "20 bucks"; with it, "20 boxes", and English
+// words inside Hindi come out in English letters, as owners write them.
+export const BUSINESS_WORDS = 'Order, stock sheet, boxes, invoice, rupees, delivery, payment, customer.'
+
 export class Voice {
   constructor({ P, settings, ffmpeg = 'ffmpeg', run = runProgram, platform = process.platform, exists = fs.existsSync }) {
     Object.assign(this, { P, settings, ffmpeg, run, platform, exists })
@@ -89,31 +95,58 @@ export class Voice {
   }
 
   async toWav(file, out) {
+    // A WhatsApp voice note is decoded here, without ffmpeg; anything else goes through ffmpeg.
+    let head = Buffer.alloc(0)
+    try { const fd = fs.openSync(file, 'r'); head = Buffer.alloc(256); fs.readSync(fd, head, 0, 256, 0); fs.closeSync(fd) } catch {}
+    if (isOggOpus(head)) {
+      try { return await oggToWav(file, out) } catch {} // then ffmpeg tries, if it is there
+    }
     const r = await this.run(this.ffmpeg, ['-y', '-loglevel', 'error', '-i', file, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', out], { timeoutMs: 120000 })
     if (r.code !== 0) throw new Error(r.code === -1 ? 'ffmpeg is not installed, so voice notes cannot be read' : `ffmpeg could not read the voice note (${r.stderr.trim().split('\n').at(-1)})`)
   }
 
   async whisperOnce(wav, lang, base) {
     const args = ['-m', this.modelFile(), '-f', wav, '-l', lang, '-t', String(this.settings.voice?.threads || 4), '-ojf', '-of', base, '-np']
+    const words = this.settings.voice?.prompt ?? BUSINESS_WORDS
+    if (words) args.push('--prompt', words)
     const r = await this.run(this.whisper(), args, { timeoutMs: 600000 })
     if (r.code !== 0) throw new Error(`whisper could not read it (${(r.stderr || '').trim().split('\n').at(-1) || `exit ${r.code}`})`)
     return JSON.parse(fs.readFileSync(`${base}.json`, 'utf8'))
   }
 
-  // What the voice note said. Hindi, Punjabi, English and mixed: the language is detected; a
-  // language other than those three (whisper sometimes says Urdu for Hindi) is read again as Hindi.
+  // What the voice note said. Hindi, Punjabi, English and mixed. The small language finder
+  // (base, 60 MB) tells the language in a fraction of a second, then the big model writes the
+  // words in that language. Letting the big model detect it doubles the wait on a laptop without
+  // a graphics card (measured: about 36 s instead of 20 s); fixing Hindi breaks English notes.
+  // Mixed Hindi-English is found as Hindi; a language other than the three (whisper sometimes says
+  // Urdu for Hindi) is read as Hindi. voice.language "hi", "en" or "pa" fixes the language.
   async transcribe(file, { seconds = 0 } = {}) {
     const r = this.ready()
-    if (!r.ok) throw new Error(`voice notes are not set up yet (missing ${r.missing.join(' and ')}); ask Codex to run "wa-assistant voice setup"`)
+    if (!r.ok) throw new Error(`voice notes are not set up yet (missing ${r.missing.join(' and ')}); say "fix yourself" to fetch them`)
     fs.mkdirSync(this.P.turns, { recursive: true })
     const dir = fs.mkdtempSync(path.join(this.P.turns, 'voice-'))
     try {
       const wav = path.join(dir, 'in.wav')
       await this.toWav(file, wav)
-      let json = await this.whisperOnce(wav, 'auto', path.join(dir, 'auto'))
-      if (!LANGS.has(json?.result?.language)) json = await this.whisperOnce(wav, 'hi', path.join(dir, 'hi'))
+      const set = this.settings.voice?.language || 'auto'
+      let lang = set
+      if (set === 'auto' && this.exists(this.detectFile())) {
+        const found = await this.detect(wav)
+        lang = LANGS.has(found) ? found : 'hi'
+      }
+      let json = await this.whisperOnce(wav, lang, path.join(dir, lang))
+      if (lang === 'auto' && !LANGS.has(json?.result?.language)) json = await this.whisperOnce(wav, 'hi', path.join(dir, 'hi'))
       return heardFrom(json, { seconds })
     } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  }
+
+  detectFile() { return path.join(this.P.voice, 'models', VOICE_FILES.models[DETECT_MODEL].file) }
+
+  // The language only ("auto-detected language: hi (p = 0.93)"), or null.
+  async detect(wav) {
+    const args = ['-m', this.detectFile(), '-f', wav, '-l', 'auto', '-dl', '-t', String(this.settings.voice?.threads || 4)]
+    const r = await this.run(this.whisper(), args, { timeoutMs: 120000 })
+    return `${r.stderr || ''}\n${r.stdout || ''}`.match(/auto-detected language:\s*([a-z]{2,3})/)?.[1] || null
   }
 
   // Which voice speaks the answer: the computer's own voices (no download, no licence question).

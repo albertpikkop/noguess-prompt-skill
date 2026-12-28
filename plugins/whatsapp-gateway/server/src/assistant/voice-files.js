@@ -14,6 +14,9 @@ export const VOICE_FILES = Object.freeze({
     'large-v3-turbo-q8_0': { file: 'ggml-large-v3-turbo-q8_0.bin', url: `${HF}/ggml-large-v3-turbo-q8_0.bin`, size: 874188075, sha256: '317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1' },
     'large-v3-turbo': { file: 'ggml-large-v3-turbo.bin', url: `${HF}/ggml-large-v3-turbo.bin`, size: 1624555275, sha256: '1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69' },
     'medium-q5_0': { file: 'ggml-medium-q5_0.bin', url: `${HF}/ggml-medium-q5_0.bin`, size: 539212467, sha256: '19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f' },
+    // Only to tell the language (Hindi, English, Punjabi) before the big model writes the words:
+    // about 0.2 s, against a second full pass of the big model (measured, see the pull request).
+    'base-q5_1': { file: 'ggml-base-q5_1.bin', url: `${HF}/ggml-base-q5_1.bin`, size: 59707625, sha256: '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' },
     small: { file: 'ggml-small.bin', url: `${HF}/ggml-small.bin`, size: 487601967, sha256: '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b' },
   },
   // whisper.cpp's own Windows build (CPU), from its GitHub releases.
@@ -21,6 +24,7 @@ export const VOICE_FILES = Object.freeze({
 })
 
 export const DEFAULT_MODEL = 'large-v3-turbo-q5_0'
+export const DETECT_MODEL = 'base-q5_1'
 
 export async function sha256(file) {
   const h = createHash('sha256')
@@ -70,6 +74,11 @@ export async function setupVoice({ P, settings, platform = process.platform, fet
   if (!spec) throw new Error(`unknown speech model ${name}`)
   const model = await fetchPinned(spec, path.join(P.voice, 'models', spec.file), { fetchImpl, onProgress })
   said.push(model.already ? `Speech model ${name} is there.` : `Downloaded the speech model ${name} (${Math.round(spec.size / 1e6)} MB).`)
+  if ((settings.voice?.language || 'auto') === 'auto') {
+    const d = VOICE_FILES.models[DETECT_MODEL]
+    const got = await fetchPinned(d, path.join(P.voice, 'models', d.file), { fetchImpl })
+    if (!got.already) said.push(`Downloaded the language finder (${Math.round(d.size / 1e6)} MB).`)
+  }
   if (platform === 'win32') {
     const exe = path.join(P.voice, 'whisper', 'Release', 'whisper-cli.exe')
     if (!fs.existsSync(exe)) {

@@ -471,3 +471,56 @@ test('another person\'s document: the name and details stay out of the conversat
   assert.equal(sheets.rows.length, 1)
   assert.doesNotMatch(fs.readFileSync(s.P.conversation, 'utf8'), /Meera|Exampur|7305/)
 })
+
+test('after the computer slept, the messages that came in meanwhile are answered group by group, in order', async () => {
+  const s = await setup()
+  await s.a.tick()
+  ownerSays(s.gw, 'Z1', 'first card details', T0 + 20)
+  ownerSays(s.gw, 'Z2', 'same customer, city Exampur', T0 + 22)
+  ownerSays(s.gw, 'Z3', 'second question', T0 + 60)
+  ownerSays(s.gw, 'Z4', 'third question', T0 + 90)
+  s.clock.now = (T0 + 3000) * 1000
+  for (let i = 0; i < 4; i++) await s.a.tick()
+  assert.deepEqual(s.calls.map(c => c.items.map(i => i.text)), [['first card details', 'same customer, city Exampur'], ['second question'], ['third question']])
+})
+
+test('a clear voice note that ends in a row or a name: what was heard is read back first, nothing is written before the yes', async () => {
+  const download = async () => Buffer.from('OGGDATA')
+  const home = tmpHome()
+  const g = await openGateway({ config: makeConfig({ sending: { enabled: true } }), home, download })
+  const sheets = fakeSheets()
+  const voice = { transcribe: async () => ({ text: 'Meera Testwala ko customer sheet mein daalo, member number saat teen zero paanch', language: 'hi', unclear: false, confidence: 0.9 }) }
+  const s = await setup({ home, ctx: g, sheets, voice, brain: { answer: async () => answer('Ready.', { sheetWrite: CARD, remember: [{ kind: 'name', text: 'Meera Testwala is a member since 2026' }] }) } })
+  await s.a.tick()
+  ownerSays(g.gw, 'VA1', null, T0 + 50, { message: { audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: 6, fileLength: 7 } } })
+  await s.a.tick()
+  const ask = textsToMe(g.sock).at(-1)
+  assert.match(ask, /^I heard: "Meera Testwala ko customer sheet mein daalo/)
+  assert.match(ask, /Member No\. = 7305 1846 2290/)
+  assert.match(ask, /To note in memory: Meera Testwala is a member since 2026 \(with the same yes\)/)
+  assert.doesNotMatch(fs.readFileSync(s.P.memory, 'utf8'), /member since/)
+  assert.equal(sheets.rows.length, 0)
+  ownerSays(g.gw, 'VA2', 'haan', T0 + 110)
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.equal(sheets.rows.length, 1)
+  assert.match(fs.readFileSync(s.P.memory, 'utf8'), /member since 2026/)
+  assert.match(textsToMe(g.sock).at(-1), /row 14.*Noted in memory/s)
+})
+
+test('a typed rule is noted at once; the same rule from a voice note waits for a yes', async () => {
+  const download = async () => Buffer.from('OGGDATA')
+  const home = tmpHome()
+  const g = await openGateway({ config: makeConfig({ sending: { enabled: true } }), home, download })
+  const voice = { transcribe: async () => ({ text: 'dates hamesha dd/mm/yyyy mein likhna', language: 'hi', unclear: false, confidence: 0.9 }) }
+  const s = await setup({ home, ctx: g, voice, brain: { answer: async () => answer('Theek hai.', { remember: [{ kind: 'rule', text: 'Write dates as dd/mm/yyyy' }] }) } })
+  await s.a.tick()
+  ownerSays(g.gw, 'VR1', null, T0 + 50, { message: { audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: 4, fileLength: 7 } } })
+  await s.a.tick()
+  assert.match(textsToMe(g.sock).at(-1), /I heard: "dates hamesha.*To note in memory: Write dates as dd\/mm\/yyyy\nReply yes/s)
+  assert.doesNotMatch(fs.readFileSync(s.P.memory, 'utf8'), /dd\/mm\/yyyy/)
+  ownerSays(g.gw, 'VR2', 'yes', T0 + 110)
+  s.clock.now = (T0 + 120) * 1000
+  await s.a.tick()
+  assert.match(fs.readFileSync(s.P.memory, 'utf8'), /Write dates as dd\/mm\/yyyy/)
+})
