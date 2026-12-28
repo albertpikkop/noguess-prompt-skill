@@ -2,10 +2,12 @@
 // Codex already reaches its sheets), with no new step for the owner.
 //
 // The program, not the model, does the work that matters:
-// 1. A first Codex turn only reads: the tab's id, its row 1 (column names) and how many rows it
-//    has. The program reads those from the raw tool results, never from the model's words.
-// 2. The program builds the exact write itself: one appendCells request, this file, this tab,
-//    plain text values in the column order just read (never formulas).
+// 1. A first Codex turn only reads: the tab's id, its row 1 (column names) and its rows (where the
+//    data ends in any column, and the kind each column holds). The program reads those from the
+//    raw tool results of this file and these ranges, never from the model's words.
+// 2. The program builds the exact write itself: one appendCells request, this file, this tab, in
+//    the column order just read, each cell in its column's kind (number, date, else plain text;
+//    never a formula).
 // 3. A second turn only passes that request on and reads the rows after the old last row. The
 //    program checks the arguments really sent equal its own request, and finds the row in the raw
 //    read result. Anything else is "not confirmed" and nothing is written again.
@@ -16,7 +18,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ensurePrivateDir, writePrivateFile } from '../../lib/paths.js'
 import { runProgram } from './codex.js'
-import { execArgs } from './brain.js'
+import { execArgs, retryStep, DISABLED_FEATURES } from './brain.js'
+import { keyOf, typedCell, columnKind, readCell, sameCell } from './sheet-cells.js'
 
 export const DRIVE_APP = 'connector_5f3c8c41a1e54ad7a76272c89e2554fa'
 export const META_TOOL = 'get_spreadsheet_metadata'
@@ -25,6 +28,8 @@ export const WRITE_TOOL = 'batch_update_spreadsheet'
 export const LOOK_TOOLS = ['search', 'fetch', META_TOOL, CELLS_TOOL]
 export const MARKER = 'SHEETS-TASK '
 const MAX_COLS = 26
+const MAX_ROWS = 5000 // rows read before a write, to find where the data ends
+const READ_AFTER = 6 // rows read back after the end
 
 const PLAIN = {
   connector_missing: 'Google Drive is not connected in Codex on this computer',
@@ -73,12 +78,12 @@ export function drivePrompt(task) {
     )
   } else if (task.op === 'prepare') {
     lines.push(
-      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for exactly the range ${task.headerRange}, and once more for exactly the range ${task.columnRange}. Nothing else.`,
+      `Call ${META_TOOL} for spreadsheet "${task.id}". Then call ${CELLS_TOOL} for spreadsheet "${task.id}" for exactly the range ${task.headerRange}, and once more for exactly the range ${task.columnRange}, each with the cell fields formattedValue, effectiveValue and effectiveFormat.numberFormat. Nothing else.`,
     )
   } else if (task.op === 'write') {
     lines.push(
       `Call ${WRITE_TOOL} exactly once, for spreadsheet "${task.id}", with exactly this requests list, unchanged: ${JSON.stringify(task.requests)}`,
-      `Then call ${CELLS_TOOL} for exactly the range ${task.readRange}. Nothing else.`,
+      `Then call ${CELLS_TOOL} for spreadsheet "${task.id}" for exactly the range ${task.readRange}, with the cell fields formattedValue and effectiveValue. Nothing else.`,
     )
   }
   lines.push('Answer only with the JSON the schema asks for (null for what this task does not need). On a problem: ok false, error one of connector_missing, signed_out, not_found, trashed, ambiguous, forbidden, other, and detail in plain words.')
@@ -130,43 +135,102 @@ export function tabIdFrom(data, tab) {
   return id
 }
 
-const cellText = c => {
-  if (c == null) return ''
-  if (typeof c !== 'object') return String(c)
-  if (c.formattedValue != null) return String(c.formattedValue)
-  const v = c.effectiveValue || c.userEnteredValue
-  if (v && typeof v === 'object') return String(v.stringValue ?? v.numberValue ?? v.boolValue ?? '')
-  return ''
-}
-
-// The rows of a cells result: "values" (a grid of strings) or "rowData" (cells), as text.
-export function rowsFrom(data) {
+// The rows of a cells result: "values" (a grid of strings) or "rowData" (cells), each cell read
+// with its kind. Google leaves trailing empty rows and cells out.
+export function cellRowsFrom(data) {
   let rows = null
   walk(data, o => {
     if (rows) return
-    if (Array.isArray(o.values) && o.values.every(Array.isArray)) rows = o.values.map(r => r.map(cellText))
-    else if (Array.isArray(o.rowData)) rows = o.rowData.map(r => (r?.values || []).map(cellText))
+    if (Array.isArray(o.values) && o.values.every(Array.isArray)) rows = o.values.map(r => r.map(readCell))
+    else if (Array.isArray(o.rowData)) rows = o.rowData.map(r => (r?.values || []).map(readCell))
   })
-  return rows
+  if (rows) return rows
+  // An empty range: Google answers with no "values" at all.
+  let range = false
+  walk(data, o => { if (typeof o.range === 'string') range = true })
+  return range ? [] : null
 }
+
+export const rowsFrom = data => cellRowsFrom(data)?.map(r => r.map(c => c.text)) ?? null
 
 const canon = x => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v))
-const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
 
-// The one write, built by the program: plain text in the column order of row 1.
-export function appendRequest(sheetId, headers, values) {
+// The one write, built by the program, in the column order of row 1 and the kind each column
+// holds (kinds: one { kind, format } per column; none known = text). Column names match without
+// regard to case. A name used by two columns is never guessed.
+export function appendRequest(sheetId, headers, values, kinds = []) {
   const cols = headers.map(h => String(h ?? '').trim())
-  const unknown = Object.keys(values).filter(k => !cols.includes(k.trim()))
+  const keys = cols.map(keyOf)
+  const asked = Object.entries(values).map(([k, v]) => [keyOf(k), String(v ?? ''), k.trim()])
+  const unknown = asked.filter(([k]) => !keys.includes(k)).map(a => a[2])
   if (unknown.length) throw new Error(`the sheet has no column ${unknown.map(k => `"${k}"`).join(', ')} now (row 1: ${cols.filter(Boolean).join(' | ')}); nothing was written`)
-  const byCol = Object.fromEntries(Object.entries(values).map(([k, v]) => [k.trim(), String(v ?? '')]))
-  const last = cols.reduce((n, c, i) => (c in byCol ? i + 1 : n), 0)
-  const cells = cols.slice(0, last).map(c => (c in byCol ? { userEnteredValue: { stringValue: byCol[c] } } : {}))
-  return { requests: [{ appendCells: { sheetId, rows: [{ values: cells }], fields: 'userEnteredValue' } }], expected: cols.slice(0, last).map(c => byCol[c] ?? '') }
+  const twice = asked.filter(([k]) => keys.indexOf(k) !== keys.lastIndexOf(k)).map(a => cols[keys.indexOf(a[0])])
+  if (twice.length) throw new Error(`two columns in row 1 are called "${twice[0]}", so I do not know which one to fill; nothing was written. Tell me the column letter, or rename one of them`)
+  const byCol = Object.fromEntries(asked.map(([k, v]) => [k, v]))
+  const last = keys.reduce((n, k, i) => (k in byCol ? i + 1 : n), 0)
+  const typed = keys.slice(0, last).map((k, i) => (k in byCol ? typedCell(byCol[k], kinds[i] || { kind: 'text' }, cols[i]) : null))
+  const cells = typed.map(t => (t ? t.cell : {}))
+  const fields = cells.some(c => c.userEnteredFormat) ? 'userEnteredValue,userEnteredFormat.numberFormat' : 'userEnteredValue'
+  return {
+    requests: [{ appendCells: { sheetId, rows: [{ values: cells }], fields } }],
+    expected: keys.slice(0, last).map(k => byCol[k] ?? ''),
+    want: typed.map(t => (t ? t.want : null)),
+  }
 }
 
+const idIn = args => {
+  let id = null
+  walk(args, o => { for (const [k, v] of Object.entries(o)) if (/spreadsheet_?id/i.test(k) && typeof v === 'string') id = id ?? v })
+  return id
+}
+const rangeIn = args => {
+  let r = null
+  walk(args, o => { for (const [k, v] of Object.entries(o)) if (/^(range|ranges|a1_?notation)$/i.test(k)) r = r ?? (Array.isArray(v) ? v.join(',') : String(v)) })
+  return r
+}
+const sameRange = (a, b) => String(a ?? '').replace(/\s+/g, '') === String(b ?? '').replace(/\s+/g, '')
+// The completed read of exactly this range in exactly this file, or nothing.
+const readOf = (calls, id, range) => calls.find(c => c.tool === CELLS_TOOL && c.status === 'completed' && sameRange(rangeIn(c.arguments), range) && [null, id].includes(idIn(c.arguments)))
+
 export class DriveSheets {
-  constructor({ P, settings, codex, run = runProgram }) {
-    Object.assign(this, { P, settings, codex, run })
+  constructor({ P, settings, codex, run = runProgram, brain = null }) {
+    Object.assign(this, { P, settings, codex, run, brain })
+  }
+
+  // The brain's settings when it has some (they change when it drops a flag), else this one's.
+  get now() { return this.brain?.settings || this.settings }
+
+  // Codex differences are handled as the brain handles them: a flag or feature it does not know is
+  // dropped and the turn runs again, a refused model falls back to the account's own.
+  drop(what) {
+    if (this.brain?.drop) return this.brain.drop(what)
+    this.settings = { ...this.settings, codexDroppedFlags: [...(this.settings.codexDroppedFlags || []), what] }
+  }
+
+  async call(dir, task, approve) {
+    const schemaFile = path.join(dir, 'schema.json')
+    const outFile = path.join(dir, 'answer.json')
+    writePrivateFile(schemaFile, JSON.stringify(DRIVE_SCHEMA))
+    let modelOff = false
+    for (let attempt = 0; attempt < 4 + DISABLED_FEATURES.length; attempt++) {
+      const s = this.now
+      const args = driveArgs({ turnDir: dir, schemaFile, outFile, model: modelOff ? '' : s.model, effort: modelOff ? '' : s.effort, dropped: s.codexDroppedFlags || [], approve })
+      const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: drivePrompt(task), timeoutMs: s.sheetsTimeoutMs || 120000, cwd: dir })
+      let answer = null
+      try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')) } catch {}
+      if (answer || r.code === 0) return { r, answer }
+      if (r.code === -1 && /ENOENT/.test(r.stderr || '')) {
+        const again = this.brain?.locate?.()
+        if (again && again.file !== this.codex.file) { this.codex = again; continue }
+        throw new Error('Codex was not found on this computer')
+      }
+      const step = retryStep(r, { ...s, model: modelOff ? '' : s.model, codexDroppedFlags: [...(s.codexDroppedFlags || []), 'feature:apps'] })
+      if (step?.fail) throw new Error(step.fail)
+      if (step?.drop) { this.drop(step.drop); continue }
+      if (step?.model) { modelOff = true; continue }
+      return { r, answer }
+    }
+    throw new Error('Codex did not answer')
   }
 
   async turn(task, approve) {
@@ -174,13 +238,7 @@ export class DriveSheets {
     ensurePrivateDir(this.P.turns)
     const dir = fs.mkdtempSync(path.join(this.P.turns, 'sheet-'))
     try {
-      const schemaFile = path.join(dir, 'schema.json')
-      const outFile = path.join(dir, 'answer.json')
-      writePrivateFile(schemaFile, JSON.stringify(DRIVE_SCHEMA))
-      const args = driveArgs({ turnDir: dir, schemaFile, outFile, model: this.settings.model, effort: this.settings.effort, dropped: this.settings.codexDroppedFlags || [], approve })
-      const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: drivePrompt(task), timeoutMs: this.settings.sheetsTimeoutMs || 120000, cwd: dir })
-      let answer = null
-      try { answer = JSON.parse(fs.readFileSync(outFile, 'utf8')) } catch {}
+      const { r, answer } = await this.call(dir, task, approve)
       const calls = toolCalls(r.stdout)
       // A tool this turn approved that Codex still refused: the connector's names or settings
       // differ from what this version knows.
@@ -190,7 +248,7 @@ export class DriveSheets {
       if (answer && !answer.ok) throw new Error(PLAIN[answer.error] ? `${PLAIN[answer.error]}${answer.detail ? ` (${answer.detail})` : ''}` : `the sheet could not be reached (${answer.detail || answer.error || 'no reason given'})`)
       if (!answer && r.code !== 0) throw new Error(`Codex could not reach the sheet (${String(r.stderr || '').trim().split(/\r?\n/).at(-1) || `exit ${r.code}`})`)
       const stray = calls.filter(c => !approve.includes(c.tool) && c.status === 'completed')
-      if (stray.length) throw new Error(`Codex used ${stray.map(c => c.tool).join(', ')}, which it must not`)
+      if (stray.length) throw Object.assign(new Error(`Codex used ${stray.map(c => c.tool).join(', ')}, which it must not`), { stray: true })
       return { answer, calls }
     } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   }
@@ -209,38 +267,51 @@ export class DriveSheets {
     return { id: s.id, name: s.name, url: s.url, trashed, tabs: (answer.tabs || []).map(t => ({ name: t.name, headers: (t.headers || []).map(h => String(h).trim()) })) }
   }
 
+  // Read only: the tab's id, its column names, where its data ends (any column) and the kind each
+  // column holds, all from the raw results of this file and these ranges. The move runs this too,
+  // so a connector that answers in another shape stops the move, not the first row.
+  async prepare(sheet, tab) {
+    const headerRange = `${quoteTab(tab)}!A1:${A1(MAX_COLS)}1`
+    const columnRange = `${quoteTab(tab)}!A2:${A1(MAX_COLS)}${MAX_ROWS}`
+    const look = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange }, [META_TOOL, CELLS_TOOL])
+    const meta = look.calls.find(c => c.tool === META_TOOL && c.status === 'completed' && [null, sheet.id].includes(idIn(c.arguments)))
+    const head = readOf(look.calls, sheet.id, headerRange)
+    const body = readOf(look.calls, sheet.id, columnRange)
+    const sheetId = meta ? tabIdFrom(resultData(meta.result), tab) : null
+    const headers = head ? rowsFrom(resultData(head.result))?.[0] : null
+    const rows = body ? cellRowsFrom(resultData(body.result)) : null
+    if (sheetId == null || !headers?.length || !rows) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
+    if (rows.length >= MAX_ROWS - 1) throw new Error(`the tab "${tab}" has more than ${MAX_ROWS - 1} rows, more than I check before writing; nothing was written`)
+    const kinds = headers.map((h, i) => columnKind(rows.map(r => r[i]).filter(Boolean)))
+    return { sheetId, headers, lastRow: rows.length + 1, kinds } // lastRow: row 1 plus the data rows
+  }
+
   // One approved row. Returns { row, readBack } only when the program saw it go in as built.
   async append(sheet, tab, values) {
-    const headerRange = `${quoteTab(tab)}!A1:${A1(MAX_COLS)}1`
-    const columnRange = `${quoteTab(tab)}!A:A`
-    const look = await this.turn({ op: 'prepare', id: sheet.id, tab, headerRange, columnRange }, [META_TOOL, CELLS_TOOL])
-    const meta = look.calls.find(c => c.tool === META_TOOL && c.status === 'completed')
-    const cells = look.calls.filter(c => c.tool === CELLS_TOOL && c.status === 'completed')
-    const sheetId = meta ? tabIdFrom(resultData(meta.result), tab) : null
-    const headers = cells[0] ? rowsFrom(resultData(cells[0].result))?.[0] : null
-    const colA = cells[1] ? rowsFrom(resultData(cells[1].result)) : null
-    if (sheetId == null || !headers?.length || !colA) throw new Error(`I could not read the tab "${tab}" and its columns, so nothing was written`)
-    const lastRow = colA.length // rows down to the last one with something in column A
-    const { requests, expected } = appendRequest(sheetId, headers, values)
-    const readRange = `${quoteTab(tab)}!A${lastRow + 1}:${A1(Math.max(expected.length, 1))}${lastRow + 6}`
-    const done = await this.turn({ op: 'write', id: sheet.id, requests, readRange }, [WRITE_TOOL, CELLS_TOOL])
+    const { sheetId, headers, lastRow, kinds } = await this.prepare(sheet, tab)
+    const { requests, expected, want } = appendRequest(sheetId, headers, values, kinds)
+    const width = Math.max(expected.length, 1)
+    const readRange = `${quoteTab(tab)}!A${lastRow + 1}:${A1(width)}${lastRow + READ_AFTER}`
+    const link = sheet.url || `"${sheet.name}"`
+    const notConfirmed = why => new Error(`${why}; I could not confirm the row, so please look at ${link}`)
+    const changed = why => new Error(`${why}, so the sheet may have changed; please look at ${link} before asking again`)
+    let done
+    try { done = await this.turn({ op: 'write', id: sheet.id, requests, readRange }, [WRITE_TOOL, CELLS_TOOL]) } catch (e) {
+      throw e.stray ? changed(`Codex did more than the one write I built (${e.message})`) : e
+    }
     const writes = done.calls.filter(c => c.tool === WRITE_TOOL)
-    const notConfirmed = why => new Error(`${why}; I could not confirm the row, so please look at ${sheet.url || `"${sheet.name}"`}`)
-    if (writes.length !== 1 || writes[0].status !== 'completed') throw notConfirmed(writes.length ? `the write ran ${writes.length} times` : 'the write did not run')
+    if (writes.length > 1) throw changed(`the write ran ${writes.length} times`)
+    if (writes.length !== 1 || writes[0].status !== 'completed') throw notConfirmed('the write did not run')
     let sentRequests = null
-    let sentId = null
-    walk(writes[0].arguments, o => {
-      if (sentRequests == null && Array.isArray(o.requests)) sentRequests = o.requests
-      for (const [k, v] of Object.entries(o)) if (/spreadsheet_?id/i.test(k) && typeof v === 'string') sentId = sentId ?? v
-    })
-    if (sentId !== sheet.id) throw notConfirmed('the write went to another file')
-    if (canon(sentRequests) !== canon(requests)) throw notConfirmed('the write was not the one I built')
-    const back = done.calls.find(c => c.tool === CELLS_TOOL && c.status === 'completed')
-    const rows = back ? rowsFrom(resultData(back.result)) : null
-    const at = (rows || []).findIndex(r => expected.every((v, i) => same(r[i], v)))
+    walk(writes[0].arguments, o => { if (sentRequests == null && Array.isArray(o.requests)) sentRequests = o.requests })
+    if (idIn(writes[0].arguments) !== sheet.id) throw changed('the write went to another file')
+    if (canon(sentRequests) !== canon(requests)) throw changed('the write was not the one I built')
+    const back = readOf(done.calls, sheet.id, readRange)
+    const rows = back ? cellRowsFrom(resultData(back.result)) : null
+    const at = (rows || []).findIndex(r => want.every((w, i) => w == null || sameCell(r[i] || readCell(null), w, expected[i])))
     if (at < 0) throw notConfirmed('the new row does not read back as written')
     const shown = rows[at]
-    return { row: lastRow + 1 + at, readBack: Object.fromEntries(headers.slice(0, expected.length).map((h, i) => [String(h).trim(), shown[i] ?? ''])) }
+    return { row: lastRow + 1 + at, readBack: Object.fromEntries(headers.slice(0, expected.length).map((h, i) => [String(h).trim(), shown[i]?.text ?? ''])) }
   }
 }
 

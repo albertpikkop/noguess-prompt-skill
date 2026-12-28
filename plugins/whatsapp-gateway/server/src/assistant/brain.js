@@ -48,6 +48,21 @@ export function unknownFeature(stderr) {
   return String(stderr).match(/unknown feature(?: flag)?:? '?([a-z0-9_]+)/i)?.[1] || null
 }
 
+// What to do after a Codex call that did not answer: the same steps the brain takes, shared with
+// the sheet turns. { drop } = run again without that flag or feature, { model } = run again on the
+// account's own model, { fail } = stop with that reason, null = no known way around it.
+export function retryStep(r, settings) {
+  const dropped = settings.codexDroppedFlags || []
+  const feature = unknownFeature(r.stderr)
+  if (feature && MUST_SWITCH_OFF.includes(feature)) return { fail: 'this Codex cannot switch off its shell, so I do not use it; ask Codex to run "codex update"' }
+  if (feature && DISABLED_FEATURES.includes(feature) && !dropped.includes(`feature:${feature}`)) return { drop: `feature:${feature}` }
+  const flag = refusedFlag(r.stderr)
+  if (flag && OPTIONAL.includes(flag) && !dropped.includes(flag)) return { drop: flag }
+  if (flag) return { fail: `this Codex is too old (it does not know ${flag}); ask Codex to run "codex update"` }
+  if (settings.model && modelRefused(r.stderr)) return { model: true }
+  return null
+}
+
 const modelRefused = stderr => /model/i.test(stderr) && /(not supported|does not exist|not found|unknown|not available|invalid)/i.test(stderr)
 
 function fill(o) {
