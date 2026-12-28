@@ -27,7 +27,10 @@ $work = Join-Path $root 'upstream work'
 New-Item -ItemType Directory -Force -Path $userHome, $served | Out-Null
 
 # The "GitHub" side: a bare repo holding this checkout's HEAD, and the installer served over HTTP.
-Invoke-Git @('clone', '--quiet', '--bare', '--no-local', $NewSrc, $bare) | Out-Null
+# A real branch, as on GitHub: CI checks out a detached commit, which a bare clone would copy.
+Invoke-Git @('init', '--quiet', '--bare', $bare) | Out-Null
+Invoke-Git @('-C', $bare, 'symbolic-ref', 'HEAD', 'refs/heads/main') | Out-Null
+Invoke-Git @('-C', $NewSrc, 'push', '--quiet', $bare, 'HEAD:refs/heads/main') | Out-Null
 Copy-Item (Join-Path $NewSrc 'plugins/whatsapp-gateway/install.ps1') (Join-Path $served 'install.ps1')
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $py = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
@@ -83,7 +86,7 @@ try {
   Invoke-Git @('clone', '--quiet', $bare, $work) | Out-Null
   Add-Content -LiteralPath (Join-Path $work 'CHANGELOG.md') -Value "`nirm round marker"
   Invoke-Git @('-C', $work, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '--quiet', '-am', 'test: upstream moves on') | Out-Null
-  Invoke-Git @('-C', $work, 'push', '--quiet', 'origin', 'HEAD') | Out-Null
+  Invoke-Git @('-C', $work, 'push', '--quiet', 'origin', 'HEAD:refs/heads/main') | Out-Null
   $upstream = Invoke-Git @('-C', $work, 'rev-parse', 'HEAD')
 
   # Second run: the installer git-pulls src to the new commit; the service keeps serving.
