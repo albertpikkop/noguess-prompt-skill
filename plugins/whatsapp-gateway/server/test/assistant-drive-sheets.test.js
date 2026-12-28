@@ -481,3 +481,16 @@ test('a Total row whose label sits in the date column does not make the dates te
   await g.d.append(SHEET, 'Orders', { Date: '30/12/2026', Item: 'b', Amount: '2' })
   assert.equal(typeof g.sheet.cells.at(-1)[0].effectiveValue.numberValue, 'number')
 })
+
+test('a write turn that ends with "Cannot find module" is never run again, even when Codex is found at another path', async () => {
+  const f = fakeDrive()
+  const realRun = f.d.run
+  let writes = 0
+  f.d.run = async (c, a, o) => {
+    if (taskOf(o.input).op === 'write') { writes++; return { code: 1, stdout: '', stderr: "Error: Cannot find module '/old/codex.js'\n  code: 'MODULE_NOT_FOUND'" } }
+    return realRun(c, a, o)
+  }
+  f.d.brain = { locate: () => ({ command: 'codex', prefix: [], file: '/new/codex' }) }
+  await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Asha', Amount: '5' }), /Codex was not found on this computer/)
+  assert.equal(writes, 1, 'the write turn ran once')
+})
