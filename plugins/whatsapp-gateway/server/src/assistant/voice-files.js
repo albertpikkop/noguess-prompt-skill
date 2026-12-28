@@ -60,10 +60,14 @@ export async function fetchPinned(spec, dest, { fetchImpl = globalThis.fetch, on
 }
 
 // Unpack a zip with Windows' own tar.exe (Windows 10 1803 and later), no shell.
+// tar.exe cannot open a path with letters outside the old Windows code page (a user name in Hindi
+// or with accents), so it runs in the folder both are in, with short paths from there.
 export async function unzip(zip, dir, run = runProgram) {
   fs.mkdirSync(dir, { recursive: true })
   const tar = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
-  const r = await run(process.platform === 'win32' ? tar : 'tar', ['-xf', zip, '-C', dir], { timeoutMs: 300000 })
+  const cwd = path.dirname(dir)
+  const rel = p => { const r = path.relative(cwd, p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : p }
+  const r = await run(process.platform === 'win32' ? tar : 'tar', ['-xf', rel(zip), '-C', rel(dir)], { timeoutMs: 300000, cwd })
   if (r.code !== 0) throw new Error(`could not unpack ${path.basename(zip)} (${r.stderr.trim()})`)
 }
 

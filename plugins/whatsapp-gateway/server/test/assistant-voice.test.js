@@ -8,7 +8,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { tmpHome } from './helpers.js'
 import { Voice, heardFrom, confidence, WINDOWS_TTS } from '../src/assistant/voice.js'
-import { fetchPinned } from '../src/assistant/voice-files.js'
+import { fetchPinned, unzip } from '../src/assistant/voice-files.js'
 import { VOICE_CHECK_CLIP } from '../src/assistant/check.js'
 import { assistantPaths, ensureFolders, SETTINGS_DEFAULTS } from '../src/assistant/home.js'
 
@@ -165,4 +165,14 @@ test('real whisper on the bundled check clip (only when WA_TEST_WHISPER_MODEL is
   process.stdout.write(`# real whisper: ${JSON.stringify(h)} in ${Date.now() - t} ms\n`)
   assert.match(h.text, /नमस्ते|तीन|ऑर्डर/)
   assert.equal(h.unclear, false)
+})
+
+test('whisper is unpacked with short paths from its own folder (a user name in Hindi breaks tar.exe)', async () => {
+  const home = path.join(tmpHome(), 'Voice Hōme ज')
+  const voiceDir = path.join(home, 'assistant', 'voice')
+  const calls = []
+  await unzip(path.join(voiceDir, 'downloads', 'whisper-bin-x64.zip'), path.join(voiceDir, 'whisper'), async (cmd, args, opts) => { calls.push({ args, opts }); return { code: 0, stdout: '', stderr: '' } })
+  assert.equal(calls[0].opts.cwd, voiceDir)
+  assert.deepEqual(calls[0].args, ['-xf', path.join('downloads', 'whisper-bin-x64.zip'), '-C', 'whisper'])
+  assert.ok(calls[0].args.every(a => /^[\x20-\x7e]+$/.test(a)), 'nothing outside plain letters reaches tar')
 })
