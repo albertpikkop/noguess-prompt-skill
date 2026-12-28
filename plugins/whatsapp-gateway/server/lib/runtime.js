@@ -132,11 +132,15 @@ export function currentService() {
   try { return JSON.parse(fs.readFileSync(P.service, 'utf8')) } catch { return null }
 }
 
+// Each call opens its own connection and closes it after (agent: false). Node 22 keeps
+// connections open by default, and the service closes an idle one after 5 s: a call after this
+// process was blocked for longer (npm install, a long voice note) reused a dead connection and got
+// "read ECONNRESET".
 export function request(info, method, urlPath, body, timeoutMs = 60000) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null
     const req = http.request({
-      host: '127.0.0.1', port: info.port, path: urlPath, method, timeout: timeoutMs,
+      host: '127.0.0.1', port: info.port, path: urlPath, method, timeout: timeoutMs, agent: false,
       headers: { authorization: `Bearer ${info.token}`, 'content-type': 'application/json', ...(data ? { 'content-length': Buffer.byteLength(data) } : {}) },
     }, res => {
       let out = ''
@@ -152,9 +156,20 @@ export function request(info, method, urlPath, body, timeoutMs = 60000) {
   })
 }
 
+// Calls that only read: tried once more when the connection broke before an answer. Never a call
+// that sends or changes anything (it may have been done already).
+export const READ_METHODS = new Set(['status', 'listChats', 'listGroups', 'groupInfo', 'readMessages', 'searchMessages'])
+const BROKEN = new Set(['ECONNRESET', 'EPIPE', 'ECONNABORTED'])
+export async function readRequest(info, method, urlPath, body, timeoutMs) {
+  try { return await request(info, method, urlPath, body, timeoutMs) } catch (e) {
+    if (!BROKEN.has(e.code) && !/socket hang up/i.test(e.message)) throw e
+    return request(info, method, urlPath, body, timeoutMs)
+  }
+}
+
 export async function healthy(info) {
   if (!info?.port || !info?.token) return false
-  try { const r = await request(info, 'GET', '/health', null, 3000); return r.status === 200 && r.body.ok } catch { return false }
+  try { const r = await readRequest(info, 'GET', '/health', null, 3000); return r.status === 200 && r.body.ok } catch { return false }
 }
 
 // How to start the service so that it outlives the command that started it and holds none of
@@ -267,7 +282,7 @@ export async function rpc(method, params = {}, { timeoutMs = 120000, start = tru
     if (!start) throw new Error('The gateway service is not running.')
     info = await ensureService({ log })
   }
-  const r = await request(info, 'POST', '/rpc', { method, params }, timeoutMs)
+  const r = await (READ_METHODS.has(method) ? readRequest : request)(info, 'POST', '/rpc', { method, params }, timeoutMs)
   if (r.body.error) { const e = new Error(r.body.error); e.code = r.body.code; throw e }
   return r.body.result
 }

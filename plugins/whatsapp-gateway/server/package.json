@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-gateway",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Your own WhatsApp as a linked device (Baileys), with a local SQLite history and an MCP server for Claude Code and Codex.",
   "type": "module",
   "private": true,

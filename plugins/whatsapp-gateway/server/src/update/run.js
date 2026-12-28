@@ -18,6 +18,10 @@ import { SAY } from './words.js'
 
 export const DAY_MS = 20 * 60 * 60 * 1000 // "once a day", a little early so the hour does not drift
 const REQUEST_MS = 15 * 60 * 1000
+// A failure that is not the release's own (no internet, the service not answering, packages that
+// would not install): looked at again after this long, not a day later. The hourly look of the
+// assistant brings it; never a tight loop, and the release is not marked as bad.
+export const RETRY_MS = 55 * 60 * 1000
 const BUNDLE_MAX = 60 * 1024 * 1024
 
 function installedVersion(U) {
@@ -53,8 +57,11 @@ async function waitIdle(ops, forced) {
 export async function look({ U, ops, env = process.env, fetchImpl, waits, now = Date.now(), forced = false, interruptAt = null, key = shippedKey() }) {
   const st = loadUpdate(U)
   const tell = text => { if (forced) saveUpdate(U, { notice: text }) }
+  const looked = () => saveUpdate(U, { lastLook: new Date(now).toISOString(), retryAfter: null })
+  const later = () => saveUpdate(U, { lastLook: null, retryAfter: new Date(now + RETRY_MS).toISOString() })
   if (!forced && !st.auto) return { result: 'off' }
-  if (!forced && st.lastLook && now - Date.parse(st.lastLook) < DAY_MS) return { result: 'not-due' }
+  if (!forced && st.retryAfter && now < Date.parse(st.retryAfter)) return { result: 'not-due' }
+  if (!forced && !st.retryAfter && st.lastLook && now - Date.parse(st.lastLook) < DAY_MS) return { result: 'not-due' }
   if (!key) { tell(SAY.noKey); return { result: 'no-key' } }
   const from = installedVersion(U)
   if (!from) return { result: 'no-launcher' }
@@ -63,20 +70,22 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   let rel
   try { rel = await findRelease({ config, floor, refused: st.refused, fetchImpl }) } catch (e) {
     ops.log('look-failed', { err: e.message })
+    later()
     tell(SAY.notNow)
     return { result: 'offline' }
   }
   if (!rel) {
-    saveUpdate(U, { lastLook: new Date(now).toISOString() })
+    looked()
     tell(SAY.latest(from))
     return { result: 'latest', version: from }
   }
   const service = await ops.serviceInfo()
   if (!service.up || !(await waitIdle(ops, forced))) {
+    if (!service.up) later()
     if (forced) tell(SAY.notNow)
     return { result: service.up ? 'busy' : 'no-service' }
   }
-  saveUpdate(U, { lastLook: new Date(now).toISOString() })
+  looked()
   const staged = U.staged(rel.version)
   // Set once the bundle matches what the release key signed: a fault after that is in the real
   // release itself, so it is kept as refused. Before it (a bad signature, a tag that does not
@@ -98,6 +107,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     // No internet, or a download cut off halfway (the bundle then does not match): try later.
     if (e.code !== 'REFUSED' || e.transient) {
       ops.log('download-failed', { version: rel.version, err: e.message })
+      later()
       tell(SAY.notNow)
       return { result: 'offline', why: e.message }
     }
@@ -111,6 +121,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   if (!prep.ok) {
     fs.rmSync(staged, { recursive: true, force: true })
     ops.log('prepare-failed', { version: rel.version, out: prep.out })
+    later()
     tell(SAY.notNow)
     return { result: 'prepare-failed' }
   }
@@ -127,6 +138,9 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     before = { service: true, assistant, linked: s.linked, state: s.state, sending: s.sending, checks: assistant ? ops.quickCheck() : null }
   } catch (e) {
     fs.rmSync(staged, { recursive: true, force: true })
+    ops.log('status-failed', { version: rel.version, err: e.message })
+    later()
+    tell(SAY.notNow)
     return { result: 'no-service', why: e.message }
   }
   return install({ U, staged, from, to: rel.version, before, ops, waits, forced, interruptAt })

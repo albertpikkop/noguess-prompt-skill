@@ -6,7 +6,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { paths as gatewayPaths } from '../../lib/paths.js'
-import { appId, currentService, healthy, request } from '../../lib/runtime.js'
+import { appId, currentService, healthy, readRequest } from '../../lib/runtime.js'
 import { assistantPaths, loadSettings } from '../assistant/home.js'
 import { running, stopDaemon } from '../assistant/control.js'
 import { processesUsing } from '../assistant/upgrade.js'
@@ -18,6 +18,8 @@ function node(args, { env = process.env, timeout = 600000 } = {}) {
   const full = `${r.stdout || ''}${r.stderr || ''}`
   return { ok: r.status === 0, full, out: full.trim().split(/\r?\n/).slice(-4).join(' ').slice(0, 400) }
 }
+
+const slowPrepareMs = env => Math.min(Math.max(Number(env.WA_GATEWAY_UPDATE_TEST_SLOW_PREPARE_MS) || 0, 0), 120000)
 
 export function realOps({ home, log = () => {} }) {
   const G = gatewayPaths(home)
@@ -43,7 +45,7 @@ export function realOps({ home, log = () => {} }) {
     serviceInfo: async () => { const s = currentService(); return (await healthy(s)) ? { up: true, pid: s.pid, version: s.version, app: s.app } : { up: false } },
     status: async () => {
       const s = currentService()
-      const r = await request(s, 'POST', '/rpc', { method: 'status', params: {} }, 15000)
+      const r = await readRequest(s, 'POST', '/rpc', { method: 'status', params: {} }, 15000)
       if (r.body.error) throw new Error(r.body.error)
       const b = r.body.result || {}
       return { linked: !!b.linked, state: b.state || null, sending: !!b.sending?.enabled }
@@ -56,7 +58,9 @@ export function realOps({ home, log = () => {} }) {
     },
     restartService: () => node([path.join(launcher, 'bin', 'wa-gateway.js'), 'restart'], { env, timeout: 300000 }),
     // The new version's packages, installed next to the running one before anything is swapped.
-    prepareApp: stagedServer => node(['--input-type=module', '-e', `const r = await import(${JSON.stringify(pathToFileURL(path.join(stagedServer, 'lib', 'runtime.js')).href)}); await r.ensureApp({ log: () => {} })`], { env }),
+    // This blocks: a real install takes longer than the service's keep-alive of 5 s. The tests set
+    // WA_GATEWAY_UPDATE_TEST_SLOW_PREPARE_MS so that a quick cached install is just as slow.
+    prepareApp: stagedServer => node(['--input-type=module', '-e', `const r = await import(${JSON.stringify(pathToFileURL(path.join(stagedServer, 'lib', 'runtime.js')).href)}); await r.ensureApp({ log: () => {} }); await new Promise(d => setTimeout(d, ${slowPrepareMs(env)}))`], { env }),
     // Exactly one service of ours: any other service process from the gateway's app folder ends.
     endExtraServices: () => {
       const keep = currentService()?.pid

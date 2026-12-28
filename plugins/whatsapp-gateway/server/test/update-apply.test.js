@@ -152,15 +152,17 @@ test('no internet: before the look, halfway through the bundle, or for the packa
   const h = setup()
   assert.equal((await run(h, releaseFiles([NEW]), { net: { offline: true } })).result, 'offline')
   assert.equal(loadUpdate(h.U).lastLook, null, 'an offline look is tried again within the hour')
+  assert.ok(loadUpdate(h.U).retryAfter, 'and the hour is written down')
+  saveUpdate(h.U, { retryAfter: null })
   assert.equal((await run(h, releaseFiles([NEW]), { net: { cutBundle: true } })).result, 'offline')
   assert.ok(!fs.existsSync(h.U.staged('9.1.0')))
   h.ops.w.npmOffline = true
-  saveUpdate(h.U, { lastLook: null })
+  saveUpdate(h.U, { lastLook: null, retryAfter: null })
   assert.equal((await run(h, releaseFiles([NEW]))).result, 'prepare-failed')
   assert.equal(version(h.launcher), '9.0.0')
   assert.deepEqual(loadUpdate(h.U).refused, [])
   h.ops.w.npmOffline = false
-  saveUpdate(h.U, { lastLook: null })
+  saveUpdate(h.U, { lastLook: null, retryAfter: null })
   assert.equal((await run(h, releaseFiles([NEW]))).result, 'updated')
 })
 
@@ -297,4 +299,37 @@ test('a refused release is said as refused, not as no internet; kept as refused 
   assert.equal(loadUpdate(h.U).notice, SAY.refused('9.4.0'))
   saveUpdate(h.U, { lastLook: null })
   assert.equal((await run(h, releaseFiles([broken]))).result, 'latest')
+})
+
+test('a failure that is not the release\'s own (the service did not answer its status) does not use up the day: looked at again an hour later, and it lands', async () => {
+  const { look } = await import('../src/update/run.js')
+  const h = setup()
+  const files = releaseFiles([NEW])
+  const realStatus = h.ops.status
+  h.ops.status = async () => { throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) }
+  const t0 = Date.now()
+  const at = ms => look({ U: h.U, ops: h.ops, env, fetchImpl: fakeFetch(files), waits, key: keys.publicKey, now: t0 + ms })
+  assert.equal((await at(0)).result, 'no-service')
+  let st = loadUpdate(h.U)
+  assert.deepEqual(st.refused, [])
+  assert.equal(version(h.launcher), '9.0.0')
+  assert.equal((await at(10 * 60 * 1000)).result, 'not-due', 'no tight loop')
+  h.ops.status = realStatus
+  assert.equal((await at(61 * 60 * 1000)).result, 'updated')
+  assert.equal(version(h.launcher), '9.1.0')
+  st = loadUpdate(h.U)
+  assert.equal(st.retryAfter ?? null, null)
+  assert.equal((await at(62 * 60 * 1000)).result, 'not-due', 'then once a day again')
+})
+
+test('packages that would not install, or a download cut off, are looked at again an hour later too', async () => {
+  const { look } = await import('../src/update/run.js')
+  const h = setup()
+  h.ops.w.npmOffline = true
+  const t0 = Date.now()
+  const at = ms => look({ U: h.U, ops: h.ops, env, fetchImpl: fakeFetch(releaseFiles([NEW])), waits, key: keys.publicKey, now: t0 + ms })
+  assert.equal((await at(0)).result, 'prepare-failed')
+  assert.equal((await at(30 * 60 * 1000)).result, 'not-due')
+  h.ops.w.npmOffline = false
+  assert.equal((await at(61 * 60 * 1000)).result, 'updated')
 })
