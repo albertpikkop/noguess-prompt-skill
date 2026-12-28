@@ -162,9 +162,21 @@ export function describePlan(plan, { moving = false } = {}) {
 // Step 2, after the owner's yes: carry over, stop the old one, remember how to start it again.
 // The old assistant's processes are listed again here (a number saved hours ago may belong to
 // another program by now) and each must be gone before this returns; failed lists those that are not.
+// Why a bare "upgrade --yes" cannot move with the saved plan, or null when it can. A plan whose
+// move was undone ("back") is spent: its copy is older than the old assistant's notes since, and
+// its record says "undone", so a "back" after a second move would do nothing.
+export function planNotReady(P) {
+  let saved = null
+  try { saved = readJson(path.join(P.dir, 'upgrade.json'), null) } catch {}
+  if (!saved?.plan?.length) return 'Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.'
+  if (saved.undone) return 'That move was undone. Run "wa-assistant upgrade" again first: it makes a fresh copy of the old assistant and shows what it found.'
+  return null
+}
+
 export async function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offStarts = switchOffStarts, procs = processesUsing, waitMs = 6000 }) {
+  const notReady = planNotReady(P)
+  if (notReady) throw new Error(notReady)
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
-  if (!saved?.plan?.length) throw new Error('Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.')
   let name = null
   const stopped = []
   const startsOff = []
