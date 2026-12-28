@@ -7,7 +7,7 @@ import path from 'node:path'
 import { tmpHome } from './helpers.js'
 import { assistantPaths, ensureFolders } from '../src/assistant/home.js'
 import { running, stopDaemon, fresh, HEARTBEAT_STALE_MS } from '../src/assistant/control.js'
-import { windowsStartScript } from '../src/assistant/upgrade.js'
+import { windowsStartScript, argvFromLine } from '../src/assistant/upgrade.js'
 
 test('a run record with an old heartbeat is not the assistant, and stop does not kill that process', async () => {
   const P = ensureFolders(assistantPaths(tmpHome()))
@@ -27,4 +27,10 @@ test('the way back on Windows keeps the old command line exactly, quotes and spa
   const text = windowsStartScript({ command, dir: 'C:\\Users\\Test Owner\\.whatsapp-gateway\\sunny' })
   assert.equal(text, `@echo off\r\nchcp 65001 >nul\r\ncd /d "C:\\Users\\Test Owner\\.whatsapp-gateway\\sunny"\r\n${command}\r\n`)
   assert.equal(path.extname('start-old-1.cmd'), '.cmd')
+})
+
+test('a Mac or Linux command line without quotes is split back into its words where paths have spaces', () => {
+  const real = new Set(['/usr/bin/node', '/x/Student Home/.whatsapp-gateway/sunny/bot.js'])
+  assert.deepEqual(argvFromLine('/usr/bin/node /x/Student Home/.whatsapp-gateway/sunny/bot.js --quiet', f => real.has(f)), ['/usr/bin/node', '/x/Student Home/.whatsapp-gateway/sunny/bot.js', '--quiet'])
+  assert.deepEqual(argvFromLine('node bot.js', () => false), ['node', 'bot.js'])
 })

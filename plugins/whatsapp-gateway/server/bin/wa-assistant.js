@@ -126,17 +126,51 @@ async function upgrade() {
   }
   const parts = buildParts({ P, settings: loadSettings(P) })
   const r = applyUpgrade({ P, memory: parts.memory })
-  console.log(`Carried over into ${parts.memory.P.memory}. Stopped: ${r.stopped.length ? r.stopped.map(p => `pid ${p.pid}`).join(', ') : 'nothing was running'}.`)
+  const old = r.name || 'the old assistant'
+  console.log(`Carried over into ${parts.memory.P.memory}. Stopped: ${r.stopped.length ? r.stopped.map(p => `pid ${p.pid}`).join(', ') : 'nothing was running'}.${r.startsOff.length ? ` Its start at login is switched off (${r.startsOff.length}).` : ''}`)
   if (r.name && !flag('name')) args.push('--name', r.name)
-  await on()
+  try { await on() } catch (e) { return backOut(old, `I did not start (${e.message})`) }
+  // The move counts only when every part the owner needs works; else the old one runs again.
+  const results = await runChecks({ P, settings: loadSettings(P), rpc, parts: buildParts({ P, settings: loadSettings(P) }) })
+  const broken = results.filter(x => !x.ok && MUST_WORK.has(x.part))
+  if (broken.length) return backOut(old, broken.map(b => b.say).join(' '), broken)
+  console.log(formatChecks(results))
   console.log('Way back: "wa-assistant back".')
+}
+
+// Parts without which the owner gets no answer. Voice (it may still be downloading), sheets and
+// spoken answers are not among them: they say so in the chat when they are needed.
+const MUST_WORK = new Set(['WhatsApp', 'Sending', 'Codex', 'Codex answers', 'Running'])
+
+// The move failed: this assistant off, the old one running again as before, one plain line.
+async function backOut(old, why, broken = []) {
+  await off()
+  const r = undoUpgrade({ P })
+  const line = `I could not take over from ${old}: ${why} So ${old} answers again as before; nothing was lost. ` +
+    `(Main ${old} ke jagah nahi le paaya, isliye ${old} pehle ki tarah jawab dega; kuch nahi gaya.)`
+  console.log(line)
+  for (const b of broken) if (b.fix) console.log(`What to do: ${b.fix}`)
+  console.log(r.started.length || r.restored.length ? `Started again: ${[...r.restored, ...r.started].join(' | ')}` : `${old} was not running before, so nothing had to be started again.`)
+  try { await rpc('sendText', { chat: 'me', text: line, link_preview: false }) } catch {}
+  process.exitCode = 3
 }
 
 async function back() {
   await off()
   const r = undoUpgrade({ P })
+  if (r.restored.length) console.log(`Its start at login is back: ${r.restored.join(' | ')}`)
   console.log(r.started.length ? `Started the old assistant again: ${r.started.join(' | ')}` : 'There was no old assistant to start again (it was not running when you upgraded).')
   if (r.backups.length) console.log(`The copies stay at: ${r.backups.join(', ')}`)
+}
+
+// The login start: the gateway service first (nothing else starts it after the computer was
+// switched on, until the owner opens Codex), then the assistant. The assistant itself never starts
+// the service, so this is the one place at login that does.
+async function ensureAtLogin() {
+  if (!loadSettings(P).enabled) return
+  const log = makeLog(P)
+  try { await runtime.ensureService({ log: () => {} }) } catch (e) { log('login-gateway-error', { err: e.message }) }
+  await ensureRunning(P)
 }
 
 const HELP = `wa-assistant: your own assistant in your WhatsApp chat ("Message yourself").
@@ -165,7 +199,7 @@ async function main() {
     case 'back': return back()
     case 'start': { const r = await ensureRunning(P); return console.log(`Running (pid ${r.pid}).`) }
     case 'stop': return console.log((await stopDaemon(P)) ? 'Stopped.' : 'Not running.')
-    case 'ensure': { if (loadSettings(P).enabled) await ensureRunning(P); return }
+    case 'ensure': return ensureAtLogin()
     case 'run': { const child = spawn(process.execPath, [DAEMON], { stdio: 'inherit' }); child.on('exit', c => process.exit(c ?? 0)); return }
     default: console.log(HELP)
   }

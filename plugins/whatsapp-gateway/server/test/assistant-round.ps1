@@ -63,6 +63,10 @@ Ok 'it starts at login (Startup folder, no administrator rights)'
 $r = Piped 'wa-assistant status' "& '$wa' status"
 if ($r.Output -notmatch '"running": true') { Fail "status does not say running:`n$($r.Output)" }
 
+# What the Startup entry runs at login: the gateway service, then the assistant.
+$r = Piped 'wa-assistant ensure (the login start)' "& '$wa' ensure"
+Ok 'the login start returned'
+
 $r = Piped 'wa-assistant check' "& '$wa' check --quick"
 foreach ($want in @('Codex is here and signed in with your ChatGPT plan', 'WhatsApp is not linked to this computer', 'The assistant is running', 'It starts by itself when you log in')) {
   if ($r.Output -notmatch [regex]::Escape($want)) { Fail "check does not say '$want':`n$($r.Output)" }

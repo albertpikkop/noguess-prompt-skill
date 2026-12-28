@@ -64,10 +64,14 @@ test('on: runs in the background, starts at login, check says what is missing; o
     assert.match(fs.readFileSync(P.memory, 'utf8'), /Name: Test Helper/)
     const st = JSON.parse(cli(env, 'status').stdout)
     assert.equal(st.running, true)
-    const chk = cli(env, 'check', '--quick')
+    let chk = cli(env, 'check', '--quick')
     assert.match(chk.stdout, /✅ Codex is here and signed in with your ChatGPT plan\./)
     // The assistant does not start the gateway service itself; it says so plainly.
     assert.match(chk.stdout, /❌ The WhatsApp gateway is not running on this computer\.\n {3}What to do: Restart the computer/)
+    // The login start starts the gateway service, then the assistant.
+    cli(env, 'ensure')
+    chk = cli(env, 'check', '--quick')
+    assert.match(chk.stdout, /❌ WhatsApp is not linked to this computer\.\n {3}What to do: Ask Codex: "link my WhatsApp"\./)
     assert.match(chk.stdout, /✅ The assistant is running\./)
     assert.match(chk.stdout, /parts need attention/)
     // A second "on" does not start a second assistant.
@@ -116,7 +120,7 @@ test('upgrade: copies the old assistant first, finds its name, sheet and rules (
   assert.equal(found.name, 'Sunny')
   assert.deepEqual(found.sheets, [{ link: 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit#gid=0', tabs: ['Members'] }])
   assert.deepEqual(found.rules, ['Always reply in Hindi', 'Member no [ID number hidden] is the test card'])
-  const plan = prepareUpgrade({ P, home, procs: () => [{ pid: 999999, command: `node ${dir}/bot.js` }] })
+  const plan = prepareUpgrade({ P, home, procs: () => [{ pid: 999999, command: `node ${dir}/bot.js` }], starts: () => [] })
   assert.ok(fs.existsSync(path.join(plan[0].backup, 'bot.js')), 'copied first')
   assert.ok(plan[0].backup.startsWith(path.join(home, '.whatsapp-gateway-backups', 'sunny-')))
   const shown = describePlan(plan)
@@ -164,4 +168,36 @@ test('check yourself from the chat: plain lines, what to do for each missing par
   assert.match(text, /❌ Voice notes are not set up yet \(missing the speech model/)
   assert.match(text, /What to do: Say "fix yourself" here/)
   assert.doesNotMatch(text, /The assistant is running/, 'not asked from the chat: it is obviously running')
+})
+
+test('a move that fails its check goes back by itself: the old assistant runs again as before, one plain line', { timeout: 180000 }, async () => {
+  const { env, P } = studentHome()
+  ensureFolders(P)
+  fs.writeFileSync(P.settings, JSON.stringify({ voice: { autoSetup: false } }))
+  const dir = oldAgent(P.gatewayHome)
+  // The old assistant, running: a process whose command line names its folder.
+  fs.writeFileSync(path.join(dir, 'bot.js'), 'setInterval(() => {}, 1000)\n')
+  const { spawn } = await import('node:child_process')
+  const oldBot = spawn(process.execPath, [path.join(dir, 'bot.js')], { detached: true, stdio: 'ignore' })
+  oldBot.unref()
+  const codex = fakeCodexInstall(path.dirname(env.HOME))
+  try {
+    assert.match(cli(env, 'upgrade').stdout, /Running now: pid \d+/)
+    // WhatsApp is not linked here: the owner would get no answer, so the move must not stay.
+    const r = cli({ ...env, PATH: `${path.dirname(codex)}${path.delimiter}${env.PATH}` }, 'upgrade', '--yes', '--codex', codex)
+    assert.equal(r.status, 3, r.stdout + r.stderr)
+    assert.match(r.stdout, /I could not take over from Sunny: .*WhatsApp.* So Sunny answers again as before; nothing was lost\./)
+    assert.match(r.stdout, /Started again: /)
+    for (let i = 0; i < 25 && alive(oldBot.pid); i++) await new Promise(res => setTimeout(res, 200))
+    assert.equal(alive(oldBot.pid), false, 'the old one was stopped for the move')
+    const again = processesUsing(dir)
+    assert.equal(again.length, 1, 'and started again after it')
+    assert.equal(JSON.parse(fs.readFileSync(P.settings, 'utf8')).enabled, false, 'this assistant is off')
+    for (const p of again) process.kill(p.pid)
+  } finally {
+    try { process.kill(oldBot.pid) } catch {}
+    for (const p of processesUsing(dir)) { try { process.kill(p.pid) } catch {} }
+    cli(env, 'off')
+    gwcli(env, 'stop')
+  }
 })

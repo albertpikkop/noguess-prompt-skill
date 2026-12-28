@@ -1,9 +1,7 @@
 name: voice-bench
 
+# Run by hand (the results are in the pull request text); it does not rerun on every push.
 on:
-  pull_request:
-    paths:
-      - 'plugins/whatsapp-gateway/bench/voice/**'
   workflow_dispatch:
 
 permissions:

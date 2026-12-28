@@ -8,6 +8,7 @@ import { spawnSync, spawn } from 'node:child_process'
 import { writePrivateFile } from '../../lib/paths.js'
 import { readJson } from './home.js'
 import { redact } from './redact.js'
+import { findOldStarts, switchOffStarts, restoreStarts } from './old-starts.js'
 
 // The gateway's own folders; anything else with files in it may be the owner's own agent.
 export const GATEWAY_FOLDERS = new Set(['app', 'auth', 'bin', 'launcher', 'logs', 'media', 'src', 'tmp', 'assistant'])
@@ -79,13 +80,13 @@ export function processesUsing(dir, { platform = process.platform, run = spawnSy
 const stamp = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
 // Step 1, safe to run any time: copy each old assistant folder and write what was found.
-export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs = processesUsing }) {
+export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs = processesUsing, starts = dir => findOldStarts(dir) }) {
   const agents = findOwnAgents(P.gatewayHome)
   const plan = agents.map(a => {
     const backup = path.join(backupRoot(home), `${a.name}-${stamp(now)}`)
     fs.mkdirSync(path.dirname(backup), { recursive: true })
     fs.cpSync(a.dir, backup, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
-    return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir) }
+    return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir), starts: starts(a.dir) }
   })
   writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ at: now.toISOString(), plan }, null, 2) + '\n')
   return plan
@@ -100,25 +101,43 @@ export function describePlan(plan) {
     lines.push(`  Sheets: ${a.found.sheets.length ? a.found.sheets.map(s => `${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}`).join('; ') : '(none found)'}`)
     lines.push(`  Rules: ${a.found.rules.length ? '' : '(none found)'}`, ...a.found.rules.map(r => `    - ${r}`))
     lines.push(`  Running now: ${a.processes.length ? a.processes.map(p => `pid ${p.pid}`).join(', ') : 'no'}`)
+    lines.push(`  Starts by itself through: ${a.starts?.length ? a.starts.map(x => (x.kind === 'task' ? `scheduled task "${x.name}"` : x.file)).join('; ') : 'nothing found'}`)
   }
   lines.push('', 'Nothing was changed in the old folder. To switch: "wa-assistant upgrade --yes" stops the old one (if running), carries these over and switches this assistant on. "wa-assistant back" undoes it.')
   return lines.join('\n')
 }
 
 // Step 2, after the owner's yes: carry over, stop the old one, remember how to start it again.
-export function applyUpgrade({ P, memory, kill = pid => process.kill(pid) }) {
+export function applyUpgrade({ P, memory, kill = pid => process.kill(pid), offStarts = switchOffStarts }) {
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
   if (!saved?.plan?.length) throw new Error('Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.')
   let name = null
   const stopped = []
+  const startsOff = []
   for (const a of saved.plan) {
+    // Its own start first, so nothing starts it again once it is stopped.
+    startsOff.push(...offStarts(a.starts || [], a.backup))
     name = name || a.found.name
     memory.remember(a.found.rules.map(text => ({ kind: 'rule', text })))
     memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}. Connect it to write rows: ask Codex "connect my sheet to my WhatsApp assistant".` })))
     for (const p of a.processes) { try { kill(p.pid); stopped.push({ ...p, dir: a.dir }) } catch {} }
   }
-  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(), stopped }, null, 2) + '\n')
-  return { name, stopped }
+  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(), stopped, startsOff }, null, 2) + '\n')
+  return { name, stopped, startsOff }
+}
+
+// "ps" shows a command line without its quotes ("/x/Student Home/bot.js" looks like two words).
+// The words are joined back wherever the joined text is a file or folder that exists.
+export function argvFromLine(line, exists = fs.existsSync) {
+  const words = String(line).trim().split(/ +/)
+  const out = []
+  for (let i = 0; i < words.length;) {
+    let end = i
+    for (let j = i + 1; j < words.length; j++) if (exists(words.slice(i, j + 1).join(' '))) end = j
+    out.push(words.slice(i, end + 1).join(' '))
+    i = end + 1
+  }
+  return out
 }
 
 export function windowsStartScript(p) {
@@ -129,8 +148,9 @@ export function windowsStartScript(p) {
 }
 
 // The way back: this assistant off (done by the caller), the old one started again as it ran.
-export function undoUpgrade({ P, platform = process.platform }) {
+export function undoUpgrade({ P, platform = process.platform, onStarts = restoreStarts }) {
   const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
+  const restored = onStarts(saved?.startsOff || [], { platform })
   const started = []
   for (const p of saved?.stopped || []) {
     if (platform === 'win32') {
@@ -141,9 +161,10 @@ export function undoUpgrade({ P, platform = process.platform }) {
       const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:WA_OLD_CMD -WindowStyle Hidden'], { env: { ...process.env, WA_OLD_CMD: file }, windowsHide: true, timeout: 30000 })
       if (r.status === 0) started.push(p.command)
     } else {
-      spawn('/bin/sh', ['-c', p.command], { detached: true, stdio: 'ignore', cwd: p.dir }).unref()
+      const [cmd, ...args] = argvFromLine(p.command)
+      spawn(cmd, args, { detached: true, stdio: 'ignore', cwd: p.dir }).unref()
       started.push(p.command)
     }
   }
-  return { started, backups: (saved?.plan || []).map(a => a.backup) }
+  return { started, restored, backups: (saved?.plan || []).map(a => a.backup) }
 }

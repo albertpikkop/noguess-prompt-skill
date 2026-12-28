@@ -20,7 +20,7 @@ async function whatsapp(rpc) {
   let st
   try { st = await rpc('status', {}) } catch (e) {
     // The assistant never starts the gateway itself (only the gateway's own starters do).
-    if (/not running/i.test(e.message)) return [bad('WhatsApp', 'The WhatsApp gateway is not running on this computer.', 'Restart the computer (it starts by itself), or ask Codex: "start my WhatsApp gateway".')]
+    if (/not running/i.test(e.message)) return [bad('WhatsApp', 'The WhatsApp gateway is not running on this computer.', 'Restart the computer (with the assistant on, it starts by itself at login), or ask Codex: "start my WhatsApp gateway".')]
     return [bad('WhatsApp', `The WhatsApp gateway does not answer (${e.message}).`, 'Ask Codex: "restart my WhatsApp gateway".')]
   }
   const out = []
