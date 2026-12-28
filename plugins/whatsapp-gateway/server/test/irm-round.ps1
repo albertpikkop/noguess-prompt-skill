@@ -10,6 +10,7 @@ param(
   [Parameter(Mandatory)] [string]$NewSrc
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'piped.ps1')
 function Fail($msg) { Write-Host "FAIL $msg"; exit 1 }
 function Ok($msg) { Write-Host "ok   $msg" }
 function Invoke-Git([string[]]$argv) {
@@ -53,15 +54,13 @@ function Set-StudentEnv {
 
 function Run-Line($label) {
   Set-StudentEnv
-  $out = Join-Path $root "$label.out.txt"
-  $err = Join-Path $root "$label.err.txt"
   $cmd = "irm $url | iex"
   $shellArgs = @('-NoProfile', '-Command', $cmd)
   if ($Shell -eq 'powershell') { $shellArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd) }
-  $p = Start-Process -FilePath $Shell -ArgumentList $shellArgs -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-  $text = (Get-Content -Raw -LiteralPath $out) + (Get-Content -Raw -LiteralPath $err)
-  Write-Host $text
-  if ($p.ExitCode -ne 0) { Fail "$label under $Shell exited $($p.ExitCode)" }
+  # Read through pipes, as Codex does: it must come back while the service runs on.
+  $r = Invoke-PipedOrFail "$label run under $Shell" $Shell $shellArgs 300
+  $text = $r.Output
+  if ($r.Code -ne 0) { Fail "$label under $Shell exited $($r.Code)" }
   if ($text -notmatch 'Done\. Restart Codex') { Fail "$label under $Shell stopped before the end" }
   return $text
 }

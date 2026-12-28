@@ -16,6 +16,7 @@ permissions:
   contents: read
 jobs:
   unit:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +46,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
   installer:
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +58,7 @@ jobs:
         with:
           node-version: 22
       - name: install.sh from this checkout, then status (read-only, unlinked)
+        timeout-minutes: 6
         if: runner.os != 'Windows'
         run: |
           WA_GATEWAY_SRC="$PWD" sh plugins/whatsapp-gateway/install.sh
@@ -67,6 +70,7 @@ jobs:
           test -f "$HOME/.codex/skills/whatsapp-gateway/SKILL.md"
           "$HOME/.whatsapp-gateway/bin/wa-gateway" stop
       - name: update over an old install with the owner's own agent folder (install.sh)
+        timeout-minutes: 6
         if: runner.os != 'Windows'
         run: |
           W="$HOME/.whatsapp-gateway"
@@ -87,6 +91,7 @@ jobs:
           echo "$OUT" | grep -q "\"version\": \"$(node -p "require('./plugins/whatsapp-gateway/server/package.json').version")\""
           "$W/bin/wa-gateway" stop
       - name: install.ps1 from this checkout, then status (read-only, unlinked)
+        timeout-minutes: 6
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -99,18 +104,17 @@ jobs:
           if ((Get-Content -Raw "$HOME\.codex\config.toml") -notmatch 'mcp_servers\.whatsapp-gateway') { throw 'no codex entry' }
           if (-not (Test-Path "$HOME\.codex\skills\whatsapp-gateway\SKILL.md")) { throw 'no skill' }
           & "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd" stop
-      - name: install.ps1 again under Windows PowerShell 5.1, stdout and stderr redirected (as Codex runs it)
+      - name: install.ps1 read through a pipe (as Codex does), Windows PowerShell 5.1 and PowerShell 7
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: pwsh
+        timeout-minutes: 8
         run: |
-          $env:WA_GATEWAY_SRC = $PWD.Path
-          $out = Join-Path $env:RUNNER_TEMP 'ps51-out.txt'
-          $err = Join-Path $env:RUNNER_TEMP 'ps51-err.txt'
-          $p = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'plugins\whatsapp-gateway\install.ps1') -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-          Get-Content $out, $err
-          if ($p.ExitCode -ne 0) { throw "install.ps1 under 5.1 exited $($p.ExitCode)" }
-          if ((Get-Content -Raw $out) -notmatch 'Done\.') { throw 'install.ps1 under 5.1 stopped before the end' }
+          pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/piped-install.ps1 -Shell powershell -Src $PWD.Path
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/piped-install.ps1 -Shell pwsh -Src $PWD.Path
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: update over an old install with the owner's own agent folder (install.ps1)
+        timeout-minutes: 6
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -140,6 +144,7 @@ jobs:
   # still running, the owner's own agent folder and a config.json with a BOM and the old cap of
   # 40, no user Path variable, then the new install.ps1 in each shell with output redirected.
   windows-update:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -164,6 +169,7 @@ jobs:
   # home, the repo and the served folder all have a space in their path. Windows PowerShell 5.1,
   # output redirected.
   windows-irm:
+    timeout-minutes: 10
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

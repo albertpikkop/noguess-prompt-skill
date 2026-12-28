@@ -13,6 +13,7 @@ param(
   [switch]$NoUserPath   # remove the user's own Path variable first (restored afterwards)
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'piped.ps1')
 $W = Join-Path $HOME '.whatsapp-gateway'
 $launcher = Join-Path $W 'launcher/bin/wa-gateway.js'
 function Fail($msg) { Write-Host "FAIL $msg"; exit 1 }
@@ -26,7 +27,8 @@ function Gw([string[]]$argv) {
 # 1. The old version, installed the old way; its service stays running.
 $env:WA_GATEWAY_SRC = $OldSrc
 # Judged by its running service, not its exit code: the old installer can end on its own PATH bug.
-& pwsh -NoProfile -File (Join-Path $OldSrc 'plugins/whatsapp-gateway/install.ps1') *> $null
+$oldRun = Invoke-Piped 'pwsh' @('-NoProfile', '-File', (Join-Path $OldSrc 'plugins/whatsapp-gateway/install.ps1')) 300
+Write-Host ("note old install: ended {0} after {1:N1} s, pipes closed {2} after {3:N1} s, exit {4}" -f $oldRun.Exited, $oldRun.ExitAt, $oldRun.PipesClosed, $oldRun.ClosedAt, $oldRun.Code)
 if (-not (Test-Path -LiteralPath (Join-Path $W 'service.json'))) { Fail 'the old install did not start its service' }
 $old = Json 'service.json'
 if ($old.version -ne '0.1.0') { Fail "the old service is $($old.version), not 0.1.0" }
@@ -60,17 +62,13 @@ $savedPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($NoUserPath) { [Environment]::SetEnvironmentVariable('Path', $null, 'User') }
 try {
   $env:WA_GATEWAY_SRC = $NewSrc
-  $outFile = Join-Path ([IO.Path]::GetTempPath()) ('wa-out-' + [guid]::NewGuid() + '.txt')
-  $errFile = "$outFile.err"
   $installer = Join-Path $NewSrc 'plugins/whatsapp-gateway/install.ps1'
   $shellArgs = @('-NoProfile', '-File', $installer)
   if ($Shell -eq 'powershell') { $shellArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer) }
-  $proc = Start-Process -FilePath $Shell -ArgumentList $shellArgs -NoNewWindow -Wait -PassThru `
-    -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-  $out = (Get-Content -Raw -LiteralPath $outFile) + (Get-Content -Raw -LiteralPath $errFile)
-  Write-Host $out
-  if ($proc.ExitCode -ne 0) { Fail "the new install under $Shell exited $($proc.ExitCode)" }
-  Ok "new install under $Shell finished with output redirected"
+  # Read through pipes, as Codex does: it must come back while the service runs on.
+  $r = Invoke-PipedOrFail "new install under $Shell" $Shell $shellArgs 300
+  $out = $r.Output
+  if ($r.Code -ne 0) { Fail "the new install under $Shell exited $($r.Code)" }
 } finally {
   if ($NoUserPath) { [Environment]::SetEnvironmentVariable('Path', $savedPath, 'User') }
 }
