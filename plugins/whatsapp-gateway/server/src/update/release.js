@@ -84,7 +84,7 @@ export function shippedKey(file = KEY_FILE) {
   try { return fs.readFileSync(file, 'utf8') } catch { return null }
 }
 
-const fail = msg => { throw Object.assign(new Error(msg), { code: 'REFUSED' }) }
+const fail = (msg, extra = {}) => { throw Object.assign(new Error(msg), { code: 'REFUSED', ...extra }) }
 
 // The manifest, only when the signature checks against the key and every field is sound.
 export function verifyEnvelope(raw, publicKeyPem) {
@@ -114,7 +114,7 @@ export function acceptable(manifest, { floor, refused = [] }) {
 }
 
 export function checkBundle(buf, manifest) {
-  if (buf.length !== manifest.bundle.size || sha256(buf) !== manifest.bundle.sha256) fail('the downloaded bundle does not match the signed manifest')
+  if (buf.length !== manifest.bundle.size || sha256(buf) !== manifest.bundle.sha256) fail('the downloaded bundle does not match the signed manifest', { transient: true }) // a cut-off download too
   return buf
 }
 

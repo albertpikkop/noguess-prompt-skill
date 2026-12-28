@@ -164,9 +164,19 @@ export async function rollback({ U, ops, waits, reason, transient }) {
     if (!r.ok) ops.log('service-restart', { ok: false, out: r.out, back: true })
   }
   let stuck = before.service ? await checkService({ ops, before: { ...before, state: null }, version: from, waits }) : null
-  if (!stuck && before.assistant) {
+  // The old service slow to come back: restarted once more and waited for again.
+  if (stuck && before.service) {
+    ops.log('service-slow', { why: stuck.why })
+    const r = ops.restartService()
+    if (!r.ok) ops.log('service-restart', { ok: false, out: r.out, back: true, again: true })
+    stuck = await checkService({ ops, before: { ...before, state: null }, version: from, waits })
+  }
+  // The assistant is started in any case: it waits for the service by itself and answers as soon
+  // as it is there; left stopped, nobody would answer at all.
+  if (before.assistant) {
     ops.startAssistant()
-    stuck = await checkAssistant({ ops, waits })
+    const a = await checkAssistant({ ops, waits })
+    stuck = stuck || a
   }
   for (const d of [U.bad]) { try { drop(d, U.dir) } catch {} }
   fs.rmSync(U.prevSkill, { recursive: true, force: true })

@@ -259,3 +259,37 @@ test('a stale state lock that cannot be taken away ends in an error, never a han
   assert.ok(Date.now() - t < 15000)
   fs.rmSync(lock, { recursive: true, force: true })
 })
+
+test('after a rollback the old service slow to come back is restarted once more, and the assistant is started anyway', async () => {
+  for (const comesBack of [true, false]) {
+    const h = setup()
+    const realRestart = h.ops.restartService
+    let backTries = 0
+    h.ops.restartService = () => {
+      if (version(h.launcher) !== '9.0.0') return realRestart()
+      // The old version: slow the first time; with comesBack false it never answers.
+      backTries++
+      if (backTries === 1 || !comesBack) { h.ops.w.calls.push('restartService'); h.ops.w.service = { up: false }; return { ok: false, out: 'slow' } }
+      return realRestart()
+    }
+    const r = await run(h, releaseFiles([rel('9.2.0', { edit: breaking('assistant') })]))
+    assert.equal(version(h.launcher), '9.0.0')
+    assert.ok(backTries >= 2, 'the old service is tried again')
+    assert.equal(h.ops.w.asst?.version, '9.0.0-id', 'the assistant is started on the old version')
+    assert.equal(r.result, comesBack ? 'rolled-back' : 'stuck')
+  }
+})
+
+test('a refused release is kept as refused and said as refused, not as no internet', async () => {
+  const h = setup('9.1.0')
+  const forged = rel('9.3.0', { privateKey: newKeys().privateKey })
+  const r = await runUpdate({ home: h.home, env, ops: h.ops, key: keys.publicKey, fetchImpl: fakeFetch(releaseFiles([forged])), forced: true, waits })
+  assert.equal(r.result, 'refused')
+  const st = loadUpdate(h.U)
+  assert.deepEqual(st.refused, ['9.3.0'])
+  assert.equal(st.notice, SAY.refused('9.3.0'))
+  assert.notEqual(st.notice, SAY.notNow)
+  // Not fetched again.
+  saveUpdate(h.U, { lastLook: null })
+  assert.equal((await run(h, releaseFiles([forged]))).result, 'latest')
+})

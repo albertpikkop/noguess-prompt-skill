@@ -90,9 +90,23 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
     markOwned(path.join(staged, 'server'))
   } catch (e) {
     fs.rmSync(staged, { recursive: true, force: true })
-    ops.log(e.code === 'REFUSED' ? 'refused' : 'download-failed', { version: rel.version, err: e.message })
-    tell(SAY.notNow)
-    return { result: e.code === 'REFUSED' ? 'refused' : 'offline', why: e.message }
+    if (e.code !== 'REFUSED') {
+      ops.log('download-failed', { version: rel.version, err: e.message })
+      tell(SAY.notNow)
+      return { result: 'offline', why: e.message }
+    }
+    // Refused: kept, so it is not fetched again, and said as what it is. A bundle that does not
+    // match may be a cut-off download: refused from the second time on.
+    const tries = (st.interrupted?.[rel.version] || 0) + 1
+    const keep = !e.transient || tries >= 2
+    saveUpdate(U, s => ({
+      refused: keep ? [...new Set([...(s.refused || []), rel.version])] : s.refused,
+      interrupted: e.transient ? { ...s.interrupted, [rel.version]: tries } : s.interrupted,
+      last: { at: new Date(now).toISOString(), result: 'refused', to: rel.version, why: e.message },
+    }))
+    ops.log('refused', { version: rel.version, err: e.message, kept: keep })
+    tell(keep ? SAY.refused(rel.version) : SAY.notNow)
+    return { result: 'refused', why: e.message }
   }
   const prep = ops.prepareApp(path.join(staged, 'server'))
   if (!prep.ok) {
