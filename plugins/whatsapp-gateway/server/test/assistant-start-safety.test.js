@@ -10,7 +10,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpHome } from './helpers.js'
-import { assistantPaths, ensureFolders, loadSettings, saveSettings } from '../src/assistant/home.js'
+import { assistantPaths, ensureFolders, loadSettings, saveSettings, readRecord } from '../src/assistant/home.js'
 import { loadState, saveState } from '../src/assistant/state.js'
 import { running } from '../src/assistant/control.js'
 import { applyUpgrade, undoUpgrade, processesUsing, movedAgentDirs } from '../src/assistant/upgrade.js'
@@ -183,4 +183,31 @@ test('PowerShell output is read as UTF-8 (a Hindi user name in the path), and a 
   assert.deepEqual(done, [])
   assert.equal(failed.length, 1)
   assert.match(failed[0].why, /Access is denied/)
+})
+
+test('a read error that is not damage (EPERM for a moment) is tried again and never moves the file', () => {
+  const P = ensureFolders(assistantPaths(path.join(tmpHome(), 'gw')))
+  saveSettings({ enabled: true, name: 'Test Helper' }, P)
+  let n = 0
+  const flaky = f => { if (f === P.settings && n++ < 2) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); return fs.readFileSync(f, 'utf8') }
+  assert.equal(readRecord(P.settings, {}, { read: flaky }).enabled, true)
+  const stuck = () => { throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }) }
+  assert.throws(() => readRecord(P.settings, {}, { read: stuck }), /could not be read/)
+  assert.ok(fs.existsSync(P.settings))
+  assert.deepEqual(damaged(P, 'settings.json'), [])
+  assert.equal(loadSettings(P).enabled, true)
+})
+
+test('the first save already has a copy; damage after "off" stays off; no good copy at all is said, not switched off', () => {
+  const P = ensureFolders(assistantPaths(path.join(tmpHome(), 'gw')))
+  saveSettings({ enabled: true, name: 'Test Helper' }, P)
+  fs.writeFileSync(P.settings, '{"enabled": tr')
+  assert.equal(loadSettings(P).enabled, true)
+  saveSettings({ ...loadSettings(P), enabled: false }, P)
+  fs.writeFileSync(P.settings, '{"enabled": fa')
+  assert.equal(loadSettings(P).enabled, false)
+  fs.writeFileSync(P.settings, 'x')
+  fs.writeFileSync(`${P.settings}.bak`, 'y')
+  assert.throws(() => loadSettings(P), /not valid JSON/)
+  assert.equal(fs.readFileSync(P.settings, 'utf8'), 'x', 'left in place for the owner to see')
 })
