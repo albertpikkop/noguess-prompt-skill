@@ -47,5 +47,6 @@ jobs:
         shell: pwsh
         run: |
           Get-CimInstance Win32_Processor | Select-Object -First 1 Name, NumberOfLogicalProcessors | Format-List
-          node test/voice-real.mjs (Join-Path $env:RUNNER_TEMP 'Voice Home') | Tee-Object -Variable out
+          # A user name in other scripts (o with a bar, the Hindi letter ja): whisper must still find its files.
+          node test/voice-real.mjs (Join-Path $env:RUNNER_TEMP ('Voice H' + [char]0x014D + 'me ' + [char]0x091C)) | Tee-Object -Variable out
           if ($LASTEXITCODE -ne 0) { exit 1 }

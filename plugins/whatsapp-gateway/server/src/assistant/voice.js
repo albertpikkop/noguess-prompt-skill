@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { runProgram } from './codex.js'
 import { VOICE_FILES, DEFAULT_MODEL, DETECT_MODEL } from './voice-files.js'
+import { alive } from './control.js'
 import { isOggOpus, oggToWav } from './ogg-wav.js'
 
 // Windows' own voices through Windows.Media.SpeechSynthesis (it sees the Hindi voices Windows
@@ -86,6 +87,11 @@ export class Voice {
     return 'whisper-cli'
   }
 
+  // The background download (voice-setup-run.js holds this lock while it runs).
+  downloading() {
+    try { return alive(Number(fs.readFileSync(path.join(this.P.voice, 'setup.lock'), 'utf8'))) } catch { return false }
+  }
+
   ready() {
     const missing = []
     if (!this.exists(this.modelFile())) missing.push(`the speech model (${this.modelName()})`)
@@ -105,11 +111,19 @@ export class Voice {
     if (r.code !== 0) throw new Error(r.code === -1 ? 'ffmpeg is not installed, so voice notes cannot be read' : `ffmpeg could not read the voice note (${r.stderr.trim().split('\n').at(-1)})`)
   }
 
+  // whisper opens its files with the old Windows file calls, which break on a user name in Hindi
+  // or with accents. So it runs inside the assistant folder and gets short paths from there.
+  whisperDir() { return path.dirname(this.P.voice) }
+  rel(file) {
+    const r = path.relative(this.whisperDir(), file)
+    return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : file
+  }
+
   async whisperOnce(wav, lang, base) {
-    const args = ['-m', this.modelFile(), '-f', wav, '-l', lang, '-t', String(this.settings.voice?.threads || 4), '-ojf', '-of', base, '-np']
+    const args = ['-m', this.rel(this.modelFile()), '-f', this.rel(wav), '-l', lang, '-t', String(this.settings.voice?.threads || 4), '-ojf', '-of', this.rel(base), '-np']
     const words = this.settings.voice?.prompt ?? BUSINESS_WORDS
     if (words) args.push('--prompt', words)
-    const r = await this.run(this.whisper(), args, { timeoutMs: 600000 })
+    const r = await this.run(this.whisper(), args, { timeoutMs: 600000, cwd: this.whisperDir() })
     if (r.code !== 0) throw new Error(`whisper could not read it (${(r.stderr || '').trim().split('\n').at(-1) || `exit ${r.code}`})`)
     return JSON.parse(fs.readFileSync(`${base}.json`, 'utf8'))
   }
@@ -128,6 +142,8 @@ export class Voice {
     try {
       const wav = path.join(dir, 'in.wav')
       await this.toWav(file, wav)
+      // The length, from the 16 kHz mono 16-bit WAV: a long note heard as one word is unclear.
+      if (!seconds) { try { seconds = Math.max(0, fs.statSync(wav).size - 44) / 32000 } catch {} }
       const set = this.settings.voice?.language || 'auto'
       let lang = set
       if (set === 'auto' && this.exists(this.detectFile())) {
@@ -144,8 +160,8 @@ export class Voice {
 
   // The language only ("auto-detected language: hi (p = 0.93)"), or null.
   async detect(wav) {
-    const args = ['-m', this.detectFile(), '-f', wav, '-l', 'auto', '-dl', '-t', String(this.settings.voice?.threads || 4)]
-    const r = await this.run(this.whisper(), args, { timeoutMs: 120000 })
+    const args = ['-m', this.rel(this.detectFile()), '-f', this.rel(wav), '-l', 'auto', '-dl', '-t', String(this.settings.voice?.threads || 4)]
+    const r = await this.run(this.whisper(), args, { timeoutMs: 120000, cwd: this.whisperDir() })
     return `${r.stderr || ''}\n${r.stdout || ''}`.match(/auto-detected language:\s*([a-z]{2,3})/)?.[1] || null
   }
 

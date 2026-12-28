@@ -25,8 +25,10 @@ function fakeRun(answers, calls = [], detected = 'hi') {
     if (/ffmpeg/.test(cmd)) { fs.writeFileSync(args.at(-1), 'WAV'); return { code: 0, stdout: '', stderr: '' } }
     if (/whisper/.test(cmd) && args.includes('-dl')) return { code: 0, stdout: '', stderr: `whisper_full_with_state: auto-detected language: ${detected} (p = 0.93)\n` }
     if (/whisper/.test(cmd)) {
+      // Run inside the assistant folder with short paths (a user name in Hindi breaks whisper's own file calls).
       const base = args[args.indexOf('-of') + 1]
-      fs.writeFileSync(`${base}.json`, JSON.stringify(answers.shift()))
+      assert.ok(opts.cwd && !path.isAbsolute(base) && !path.isAbsolute(args[args.indexOf('-m') + 1]) && !path.isAbsolute(args[args.indexOf('-f') + 1]), 'relative to the assistant folder')
+      fs.writeFileSync(path.join(opts.cwd, `${base}.json`), JSON.stringify(answers.shift()))
       return { code: 0, stdout: '', stderr: '' }
     }
     if (/powershell/i.test(cmd)) {
@@ -65,8 +67,8 @@ test('a voice note: ffmpeg to 16 kHz WAV, the small model finds the language, th
     assert.deepEqual(ff.args.slice(-7), ['-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', ff.args.at(-1)])
     const w = calls.filter(c => /whisper/.test(c.cmd))
     assert.equal(w.length, 2)
-    assert.equal(w[0].args[w[0].args.indexOf('-m') + 1], v.detectFile())
-    assert.equal(w[1].args[w[1].args.indexOf('-m') + 1], v.modelFile())
+    assert.equal(path.join(w[0].opts.cwd, w[0].args[w[0].args.indexOf('-m') + 1]), v.detectFile())
+    assert.equal(path.join(w[1].opts.cwd, w[1].args[w[1].args.indexOf('-m') + 1]), v.modelFile())
     assert.equal(w[1].args[w[1].args.indexOf('-l') + 1], used, `${found} is written as ${used}`)
     assert.deepEqual(fs.readdirSync(v.P.turns), [])
   }

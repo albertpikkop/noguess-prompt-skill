@@ -607,9 +607,11 @@ export class Gateway extends EventEmitter {
   readMessages({ chat, limit = 30, before }) {
     const t = this.resolveChat(chat)
     const rows = this.store.messages(t.aliases, { limit: Math.min(500, limit), before: before ? Date.parse(before) || Number(before) : 0 })
+    // The person's phone number (their chat may be kept under an @lid id), so a read-back can show it.
+    const phone = t.isGroup ? null : (t.aliases || []).find(a => /^\d+@s\.whatsapp\.net$/.test(a))?.split('@')[0]
     const mine = this.store.sentByGateway(rows.filter(r => r.from_me).map(r => r.id))
     return {
-      chat: { id: t.jid, name: t.name, type: t.isGroup ? 'group' : 'chat', ...(t.self ? { selfChat: true } : {}) },
+      chat: { id: t.jid, name: t.name, type: t.isGroup ? 'group' : 'chat', ...(t.self ? { selfChat: true } : {}), ...(phone ? { phone } : {}) },
       count: rows.length, stored: this.store.countIn(t.aliases), messages: rows.map(r => this.formatMessage(r, mine)),
     }
   }

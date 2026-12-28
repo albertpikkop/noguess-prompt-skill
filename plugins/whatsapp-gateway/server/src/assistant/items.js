@@ -17,10 +17,14 @@ async function one(m, { rpc, voice, fetched }) {
     return { ...base, kind: 'photo', image, summary: `[photo]${m.text ? ` ${m.text}` : ''}` }
   }
   if (type === 'audio') {
-    if (!voice?.transcribe) return { ...base, kind: 'voice', heard: null, note: LINES.noVoice, summary: '[voice note, not heard]' }
+    const notHeard = note => ({ ...base, kind: 'voice', heard: null, note, summary: `${m.forwarded ? '[forwarded] ' : ''}[voice note, not heard]` })
+    if (!voice?.transcribe) return notHeard(LINES.noVoice)
+    if (voice.ready && !voice.ready().ok) return notHeard(voice.downloading?.() ? LINES.voiceComing : LINES.noVoice)
     const file = await fetchMedia(rpc, m, fetched)
-    const heard = await voice.transcribe(file)
-    return { ...base, kind: 'voice', heard, summary: `[voice note] ${heard.text}` }
+    let heard
+    try { heard = await voice.transcribe(file) } catch (e) { return { ...notHeard(LINES.voiceFailed), error: e.message } }
+    // A forwarded voice note is someone else's words: marked, so it is never taken as an order.
+    return { ...base, kind: 'voice', heard, summary: `${m.forwarded ? '[forwarded] ' : ''}[voice note] ${heard.text}` }
   }
   if (type === 'document' || type === 'video') {
     return { ...base, kind: type, note: LINES.pdf, name: m.media.name || null, summary: `[${type}${m.media.name ? ` ${m.media.name}` : ''}]${m.text ? ` ${m.text}` : ''}` }

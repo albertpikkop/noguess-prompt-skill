@@ -7,7 +7,8 @@ import { runChecks, formatChecks } from './check.js'
 // startVoice: starts the voice download in the background (it can take minutes).
 export async function repair({ P, settings, rpc, parts, onSettings = () => {}, startVoice }) {
   const did = []
-  if (!parts.voice.ready().ok) {
+  if (!parts.voice.ready().ok && parts.voice.downloading?.()) did.push('Voice notes: still downloading (a few minutes). Write "check yourself" later.')
+  else if (!parts.voice.ready().ok) {
     if (startVoice) { startVoice(); did.push('Voice notes: downloading what they need in the background (a few minutes). Write "check yourself" later.') } else {
       try { (await setupVoice({ P, settings })).forEach(l => did.push(l)) } catch (e) { did.push(`Voice notes: still not set up (${e.message}).`) }
     }

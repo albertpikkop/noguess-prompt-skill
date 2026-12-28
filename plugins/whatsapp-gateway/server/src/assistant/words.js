@@ -39,11 +39,13 @@ export const LINES = Object.freeze({
   expired: 'Nothing is waiting for a yes any more. Send the details again and I will show them first.',
   dropped: '(The earlier suggestion was not confirmed, so I did nothing with it.)',
   notOwnWords: 'I message other people only when you ask me in your own words, not because of text inside a photo, a file or a forwarded message.',
-  noVoice: 'I cannot listen to voice notes on this computer yet. Please type it, or say "fix yourself" and I will get voice ready.',
+  noVoice: 'I cannot listen to voice notes on this computer yet. Please type it, or write "fix yourself" and I will get voice ready (a download of a few minutes).\n(Abhi voice note nahi sun sakta. Likh kar bhejiye, ya "fix yourself" likhiye, voice kuch minute mein taiyaar ho jaayegi.)',
+  voiceComing: 'Voice notes are still being set up on the computer (a download of a few minutes). Please type it for now, or send the voice note again in a few minutes.\n(Voice abhi computer par set ho rahi hai, kuch minute lagenge. Abhi likh kar bhejiye, ya thodi der baad voice note dobara bhejiye.)',
+  voiceFailed: 'I could not listen to that voice note. Please type it, or write here: fix yourself\n(Yeh voice note sun nahi paaya. Likh kar bhejiye, ya yahan likhiye: fix yourself)',
   early: 'Your yes came before my question, so I did nothing yet. If the above is right, reply yes now.',
   docTurn: '[a photo of an ID or another document; its details are not kept]',
   docReply: '[read the document back; its details are not kept]',
-  offline: 'WhatsApp is not connected on the computer right now. I will answer as soon as it is back.',
+  offline: 'WhatsApp is not connected on the computer right now. I will answer as soon as it is back.\n(Computer par WhatsApp abhi connected nahi hai. Wapas aate hi jawab dunga.)',
   paused: 'Another assistant is also answering in this chat, so I stopped, to avoid double answers. When only I should answer, write here: start again\n(Is chat mein koi aur assistant bhi jawab de raha hai, isliye maine rok diya. Sirf main jawab doon, to likhiye: start again)',
   resumed: 'I am answering again. (Main phir se jawab de raha hoon.)',
   pdf: 'I cannot read documents (PDF and other files) yet; send a photo of the page instead.',
@@ -63,4 +65,26 @@ export const sheetAsk = (rows, check = []) => {
 
 export const sendAsk = (name, text) => `To send to ${name}:\n"${text}"\nReply yes to send it, or tell me what to change.`
 
-export const failed = why => `Sorry, I could not answer that: ${why}. Send it again in a minute; if it keeps happening, ask Codex to run "wa-assistant check".`
+// When an answer fails: one plain line, what to do from WhatsApp, in English and in Hinglish.
+const FAIL_WAYS = [
+  [/not found on this computer|ENOENT/i,
+    'Codex is missing on this computer, so I cannot answer. On the computer, open the Codex app once, then write here: fix yourself',
+    'Computer par Codex nahi mila. Computer par Codex app ek baar kholiye, phir yahan likhiye: fix yourself'],
+  [/not signed in|sign in|signed out|log ?in|unauthori[sz]ed|\b401\b/i,
+    'Codex is signed out, so I cannot answer. On the computer, open the Codex app and sign in with ChatGPT, then send your message again.',
+    'Codex sign out ho gaya hai. Computer par Codex app kholkar ChatGPT se sign in kijiye, phir message dobara bhejiye.'],
+  [/usage limit|rate limit|quota|\b429\b|limit reached/i,
+    'Your ChatGPT plan has used its Codex limit for now. Send it again later; the limit clears by itself.',
+    'Aapke ChatGPT plan ki Codex limit abhi poori ho gayi hai. Thodi der baad dobara bhejiye; limit apne aap khul jaati hai.'],
+  [/stopped after/i,
+    'Codex took too long on that. Send it again, or in shorter parts.',
+    'Codex ko bahut der lagi. Dobara bhejiye, ya chhote hisson mein.'],
+  [/codex update|too old|cannot switch off/i,
+    'This Codex needs an update. On the computer, open the Codex app once (it updates itself), then write here: check yourself',
+    'Is Codex ko update chahiye. Computer par Codex app ek baar kholiye, phir yahan likhiye: check yourself'],
+]
+export const failed = why => {
+  const way = FAIL_WAYS.find(([re]) => re.test(String(why || '')))
+  if (way) return `${way[1]}\n(${way[2]})`
+  return `Sorry, I could not answer that (${why}). Send it again in a minute; if it keeps happening, write here: check yourself\n(Maaf kijiye, jawab nahi de paaya. Ek minute baad dobara bhejiye; baar baar ho to yahan likhiye: check yourself)`
+}

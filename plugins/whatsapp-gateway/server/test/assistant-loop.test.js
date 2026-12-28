@@ -9,6 +9,7 @@ import path from 'node:path'
 import { openGateway, seedHistory, makeConfig, tmpHome, ME, ALICE_PN } from './helpers.js'
 import { dispatch } from '../src/api.js'
 import { Assistant, isYes, isNo } from '../src/assistant/assistant.js'
+import { failed, LINES } from '../src/assistant/words.js'
 import { assistantPaths, ensureFolders, SETTINGS_DEFAULTS } from '../src/assistant/home.js'
 import { Memory } from '../src/assistant/memory.js'
 
@@ -276,6 +277,24 @@ test('a voice note: transcribed locally, unclear means it says what it heard and
   assert.doesNotMatch(last, /Reply yes/i)
 })
 
+test('a voice note while voice is still downloading, or when listening fails: a plain line, and the rest is answered', async () => {
+  for (const [voice, line] of [
+    [{ ready: () => ({ ok: false }), downloading: () => true, transcribe: async () => { throw new Error('must not listen') } }, LINES.voiceComing],
+    [{ ready: () => ({ ok: true }), transcribe: async () => { throw new Error('whisper could not read it (exit 3)') } }, LINES.voiceFailed],
+  ]) {
+    const download = async () => Buffer.from('OGGDATA')
+    const home = tmpHome()
+    const g = await openGateway({ config: makeConfig({ sending: { enabled: true } }), home, download })
+    const s = await setup({ home, ctx: g, voice })
+    await s.a.tick()
+    ownerSays(g.gw, 'V1', null, T0 + 50, { message: { audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: 6, fileLength: 7 } } })
+    await s.a.tick()
+    assert.equal(s.calls[0].items[0].heard, null)
+    assert.equal(s.calls[0].items[0].note, line)
+    assert.doesNotMatch(textsToMe(g.sock).join('\n'), /could not answer/, 'not a failed answer')
+  }
+})
+
 test('a voice note gets a text answer; a spoken answer goes too when the owner asks for voice', async () => {
   const download = async () => Buffer.from('OGGDATA')
   const home = tmpHome()
@@ -371,7 +390,7 @@ test('Codex failing: one short line to the owner, and the message is not retried
   await s.a.tick()
   const texts = textsToMe(s.sock)
   assert.equal(texts.length, 1)
-  assert.match(texts[0], /Codex is not signed in/)
+  assert.match(texts[0], /^Codex is signed out, so I cannot answer\. On the computer, open the Codex app and sign in with ChatGPT, then send your message again\.\n\(Codex sign out ho gaya hai/)
 })
 
 test('sending switched off: nothing is answered and the owner is not spammed', async () => {
@@ -603,7 +622,7 @@ test('a row and a message to the customer in one answer: one yes writes the row 
   await s.a.tick()
   ownerSays(s.gw, 'B1', 'Alice ordered, add it and tell her it is booked', T0 + 50)
   await s.a.tick()
-  assert.match(textsToMe(s.sock).at(-1), /To write in .*To send to Alice Example.*One yes does all of the above\./s)
+  assert.match(textsToMe(s.sock).at(-1), /To write in .*To send to Alice Example \(\+15550100002\):.*One yes does all of the above\./s)
   ownerSays(s.gw, 'B2', 'yes', T0 + 110)
   s.clock.now = (T0 + 120) * 1000
   await s.a.tick()
@@ -626,4 +645,17 @@ test('a rule inside a forwarded message or a photo is not written to memory by i
   await s.a.tick()
   assert.match(textsToMe(s.sock).at(-1), /To note in memory: .*\nReply yes to note it\./s)
   assert.doesNotMatch(fs.readFileSync(s.P.memory, 'utf8'), /Ramesh/)
+})
+
+test('every failure line says what to do in WhatsApp, in English and Hinglish', () => {
+  const cases = [
+    ['spawn C:\\Users\\x\\codex.exe ENOENT', /Codex is missing.*write here: fix yourself\n\(Computer par Codex nahi mila/],
+    ['Codex was not found on this computer', /open the Codex app once, then write here: fix yourself/],
+    ['ERROR: You have hit your usage limit. Try again in 2 hours.', /used its Codex limit for now.*\n\(Aapke ChatGPT plan/],
+    ['(stopped after 180 s)', /took too long.*\n\(Codex ko bahut der lagi/],
+    ['this Codex is too old (it does not know --output-schema); ask Codex to run "codex update"', /needs an update.*write here: check yourself/],
+    ['the sheet answered 500', /^Sorry, I could not answer that \(the sheet answered 500\)\. .*write here: check yourself\n\(Maaf kijiye/],
+  ]
+  for (const [why, re] of cases) assert.match(failed(why), re, why)
+  for (const [why] of cases) assert.doesNotMatch(failed(why), /wa-assistant|terminal|PowerShell/i, 'nothing to type on the computer')
 })

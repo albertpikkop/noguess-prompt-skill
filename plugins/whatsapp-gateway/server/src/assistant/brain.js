@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ensurePrivateDir, writePrivateFile } from '../../lib/paths.js'
 import { ANSWER_SCHEMA, buildPrompt } from './prompt.js'
-import { runProgram } from './codex.js'
+import { runProgram, findCodex } from './codex.js'
 
 // Left out (and remembered) when this Codex does not know them; the rest are required.
 // --disable is required: without it Codex's shell could read files on this computer.
@@ -80,8 +80,14 @@ function shortWhy(r) {
 }
 
 export class CodexBrain {
-  constructor({ codex, settings, P, run = runProgram, onSettings = () => {} }) {
-    Object.assign(this, { codex, settings, P, run, onSettings })
+  constructor({ codex, settings, P, run = runProgram, onSettings = () => {}, find = findCodex }) {
+    Object.assign(this, { codex, settings, P, run, onSettings, find })
+  }
+
+  // Codex again, wherever it is now (an app update can move it): the saved path first, then the
+  // usual places.
+  locate() {
+    return this.find({ settings: this.settings }) || (this.settings.codexPath ? this.find({ settings: { ...this.settings, codexPath: '' } }) : null)
   }
 
   drop(what) {
@@ -90,6 +96,7 @@ export class CodexBrain {
   }
 
   async answer(input) {
+    if (!this.codex) this.codex = this.locate()
     if (!this.codex) throw new Error('Codex was not found on this computer')
     ensurePrivateDir(this.P.turns)
     const turnDir = fs.mkdtempSync(path.join(this.P.turns, 'turn-'))
@@ -102,6 +109,12 @@ export class CodexBrain {
         const args = execArgs({ turnDir, schemaFile, outFile, images: input.images, model: this.settings.model, effort: this.settings.effort, dropped: this.settings.codexDroppedFlags })
         const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: prompt, timeoutMs: this.settings.codexTimeoutMs, cwd: turnDir })
         if (r.code === 0 && fs.existsSync(outFile)) return parseAnswer(fs.readFileSync(outFile, 'utf8'))
+        if (r.code === -1 && /ENOENT/.test(r.stderr)) {
+          const again = this.locate()
+          if (again && again.file !== this.codex.file) { this.codex = again; continue }
+          this.codex = null
+          throw new Error('Codex was not found on this computer')
+        }
         const feature = unknownFeature(r.stderr)
         if (feature && MUST_SWITCH_OFF.includes(feature)) throw new Error(`this Codex cannot switch off its shell, so I do not use it; ask Codex to run "codex update"`)
         if (feature && DISABLED_FEATURES.includes(feature) && !this.settings.codexDroppedFlags.includes(`feature:${feature}`)) {

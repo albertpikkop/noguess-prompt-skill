@@ -2,6 +2,7 @@
 // an agent starts the WhatsApp tools. Uses only Node itself and the gateway's local service.
 import fs from 'node:fs'
 import { writePrivateFile } from '../../lib/paths.js'
+import { redact } from './redact.js'
 import { gatewayRpc } from './gateway-rpc.js'
 import * as runtime from '../../lib/runtime.js'
 import { assistantPaths, ensureFolders, loadSettings, updateSettings, makeLog } from './home.js'
@@ -71,6 +72,6 @@ setInterval(() => {
 for (;;) {
   const s = loadSettings(P)
   if (!s.enabled) { log('daemon-stop', { reason: 'switched off' }); process.exit(0) }
-  try { await a.tick() } catch (e) { log('tick-error', { err: e.message }); await sleep(5000) }
+  try { await a.tick() } catch (e) { log('tick-error', { err: redact(e.message) }); await sleep(5000) }
   await sleep(s.pollMs)
 }

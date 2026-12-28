@@ -8,6 +8,8 @@ import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
 import { LINES, isYes, isNo, isCheck, isFix, isResume, sheetAsk, sendAsk, failed, unsureAction } from './words.js'
 import { redact } from './redact.js'
+
+const READ_LIMIT = 200
 import { SCRIPT_URL } from './sheets.js'
 
 export { isYes, isNo }
@@ -44,7 +46,8 @@ export class Assistant {
   // One look at the self-chat. Returns what it did, for the log and the tests.
   async tick() {
     let read
-    try { read = await this.rpc('readMessages', { chat: 'me', limit: 60 }) } catch (e) {
+    // 200: after a day offline, or a burst of forwards, the oldest unanswered message is still in view.
+    try { read = await this.rpc('readMessages', { chat: 'me', limit: READ_LIMIT }) } catch (e) {
       this.info.waiting = `WhatsApp is not ready: ${e.message}`
       return { waiting: this.info.waiting }
     }
@@ -181,7 +184,7 @@ export class Assistant {
   // Messages that reached the chat before the question went out cannot be the answer to it.
   async markEarly(batchIds) {
     let messages = []
-    try { messages = (await this.rpc('readMessages', { chat: 'me', limit: 60 })).messages || [] } catch {}
+    try { messages = (await this.rpc('readMessages', { chat: 'me', limit: READ_LIMIT })).messages || [] } catch {}
     const early = ownerMessages(messages, this.state).map(m => m.id).filter(id => !batchIds.includes(id))
     this.pending = { ...this.pending, early }
   }
@@ -209,6 +212,7 @@ export class Assistant {
     if (batch.some(m => m.media && ['image', 'audio'].includes(m.media.type))) await this.notice(0)
     else this.notice(this.settings.slowNoticeMs)
     const items = await prepareItems(batch, { rpc: this.rpc, voice: this.voice, fetched })
+    for (const i of items) if (i.error) this.log('voice-error', { err: redact(i.error) })
     const out = await this.brain.answer({
       items, images: items.filter(i => i.image).map(i => i.image),
       memory: this.memory.read(), conversation: this.memory.recent(60), chats: await this.chatNames(),
@@ -299,7 +303,9 @@ export class Assistant {
     let chat
     try { chat = (await this.rpc('readMessages', { chat: s.to, limit: 1 })).chat } catch (e) { return `I did not prepare it: ${e.message}` }
     if (chat.selfChat) return null
-    const name = chat.name ? `${chat.name}${chat.type === 'group' ? ' (group)' : ''}` : s.to
+    // The number too, so the owner sees which Raju it is.
+    const number = chat.type !== 'group' && (chat.phone || /^(\d{6,15})@s\.whatsapp\.net$/.exec(chat.id || '')?.[1])
+    const name = chat.type === 'group' ? `${chat.name || s.to} (group)` : chat.name ? `${chat.name}${number ? ` (+${number})` : ''}` : number ? `+${number}` : s.to
     this.setPending({ kind: 'send', to: chat.id, name, text })
     return sendAsk(name, text)
   }

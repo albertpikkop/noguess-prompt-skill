@@ -34,7 +34,8 @@ export async function sha256(file) {
 
 // Download one pinned file to dest (skipped when it is already there and right).
 export async function fetchPinned(spec, dest, { fetchImpl = globalThis.fetch, onProgress = () => {} } = {}) {
-  if (fs.existsSync(dest) && fs.statSync(dest).size === spec.size) return { dest, already: true }
+  // Already there: only when it is the very file (a broken or swapped file is fetched again).
+  if (fs.existsSync(dest) && fs.statSync(dest).size === spec.size && (await sha256(dest)) === spec.sha256) return { dest, already: true }
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   const part = `${dest}.part`
   fs.rmSync(part, { force: true })

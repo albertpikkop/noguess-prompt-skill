@@ -135,3 +135,24 @@ test('a Codex that cannot switch its tools off is not used: --disable refused, o
     assert.ok(!saved.some(x => (x.codexDroppedFlags || []).some(f => /disable|shell_tool/.test(f))), 'nothing about the tools is dropped for good')
   }
 })
+
+test('Codex moved by an app update is found again; Codex gone gives the plain "not found"', async () => {
+  const home = tmpHome()
+  const P = ensureFolders(assistantPaths(home))
+  const old = { command: '/old/codex', prefix: [], file: '/old/codex' }
+  const moved = { ...codex, file: '/new/codex' }
+  const runs = []
+  const run = async (cmd, args, opts) => {
+    runs.push(cmd)
+    if (cmd === '/old/codex') return { code: -1, stdout: '', stderr: 'spawn /old/codex ENOENT' }
+    fs.writeFileSync(args[args.indexOf('--output-last-message') + 1], JSON.stringify({ reply: 'hello again' }))
+    return { code: 0, stdout: '', stderr: '' }
+  }
+  const settings = { ...structuredClone(SETTINGS_DEFAULTS), codexPath: '/old/codex' }
+  const b = new CodexBrain({ codex: old, settings, P, run, find: ({ settings: s }) => (s.codexPath ? null : moved) })
+  const a = await b.answer({ items: [{ kind: 'text', text: 'hi' }], images: [], memory: '', conversation: [], name: 'Sarthi' })
+  assert.equal(a.reply, 'hello again')
+  assert.deepEqual(runs, ['/old/codex', process.execPath])
+  const gone = new CodexBrain({ codex: old, settings, P, run, find: () => null })
+  await assert.rejects(gone.answer({ items: [{ kind: 'text', text: 'hi' }], images: [], memory: '', conversation: [], name: 'Sarthi' }), /Codex was not found on this computer/)
+})
