@@ -2,7 +2,6 @@
 // this one: copy that folder first, carry over its name, sheets and rules, show the owner, stop
 // the old one only after the owner's yes so only one answers, and keep a way back.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { spawnSync, spawn } from 'node:child_process'
 import { writePrivateFile, ensurePrivateDir } from '../../lib/paths.js'
@@ -19,7 +18,10 @@ const SHEET = /https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,}
 const NAME_KEYS = /"(?:assistantName|assistant_name|botName|bot_name|agentName|agent_name|name)"\s*:\s*"([^"]{2,40})"/
 const TAB_KEYS = /"(?:tab|tabName|tab_name|sheetName|sheet_name|worksheet)"\s*:\s*"([^"]{1,60})"/g
 
-export function backupRoot(home = os.homedir()) { return path.join(home, '.whatsapp-gateway-backups') }
+// Next to the gateway's own folder: ~/.whatsapp-gateway-backups for the usual ~/.whatsapp-gateway,
+// and inside the same place when WA_GATEWAY_HOME points elsewhere (never the real home then).
+export const backupsNextTo = gatewayHome => path.join(path.dirname(path.resolve(gatewayHome)), '.whatsapp-gateway-backups')
+export function backupRoot(home) { return path.join(home, '.whatsapp-gateway-backups') }
 
 export function findOwnAgents(gatewayHome) {
   let names = []
@@ -116,10 +118,10 @@ const stamp = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-').slice(0,
 
 // Step 1, safe to run any time: copy each old assistant folder and write what was found.
 // only: the owner named one old assistant ("move Sunny to the new assistant"); the others stay.
-export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs = processesUsing, starts = dir => findOldStarts(dir), only = null }) {
+export function prepareUpgrade({ P, home = null, now = new Date(), procs = processesUsing, starts = dir => findOldStarts(dir), only = null }) {
   const agents = findOwnAgents(P.gatewayHome).filter(a => !only || sameName(only, a.name) || sameName(only, scanAgent(a.dir).name))
   const plan = agents.map(a => {
-    const backup = path.join(backupRoot(home), `${a.name}-${stamp(now)}`)
+    const backup = path.join(home ? backupRoot(home) : backupsNextTo(P.gatewayHome), `${a.name}-${stamp(now)}`)
     ensurePrivateDir(path.dirname(backup)) // the copy holds the old agent's notes: owner only
     copyTree(a.dir, backup, { errorOnExist: true })
     return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir), starts: starts(a.dir) }

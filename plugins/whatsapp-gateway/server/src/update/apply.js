@@ -125,7 +125,7 @@ export async function install({ U, staged, from, to, before, ops, waits, forced 
   const ended = before.service ? ops.endExtraServices() : []
   if (ended.length) ops.log('extra-services-ended', { pids: ended })
   // Done first, then the clean-up: a cut while the old folder is being deleted changes nothing.
-  saveUpdate(U, s => ({ journal: null, floor: maxVersion(s.floor, to), notice: before.assistant ? SAY.updated(to) : null, last: { at: new Date().toISOString(), result: 'updated', from, to } }))
+  saveUpdate(U, s => ({ journal: null, failing: null, floor: maxVersion(s.floor, to), notice: before.assistant ? SAY.updated(to) : null, last: { at: new Date().toISOString(), result: 'updated', from, to } }))
   ops.log('updated', { from, to })
   try { drop(U.prev, U.dir) } catch (e) { ops.log('cleanup', { err: e.message }) }
   fs.rmSync(U.prevSkill, { recursive: true, force: true })

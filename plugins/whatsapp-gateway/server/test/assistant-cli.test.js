@@ -268,3 +268,13 @@ test('a process of the old assistant that will not stop is reported, so the move
   const r = await applyUpgrade({ P, memory, kill: () => { throw new Error('EPERM') }, procs: () => stuck, offStarts: () => [], waitMs: 600 })
   assert.deepEqual(r.failed.map(p => p.pid), [999997])
 })
+
+test('the copy of an old assistant goes next to the gateway folder (WA_GATEWAY_HOME), never to the real home', () => {
+  const base = tmpHome()
+  const P = assistantPaths(path.join(base, 'elsewhere', '.whatsapp-gateway'))
+  ensureFolders(P)
+  oldAgent(P.gatewayHome)
+  const plan = prepareUpgrade({ P, procs: () => [], starts: () => [] })
+  assert.equal(path.dirname(plan[0].backup), path.join(base, 'elsewhere', '.whatsapp-gateway-backups'))
+  assert.ok(fs.existsSync(plan[0].backup))
+})

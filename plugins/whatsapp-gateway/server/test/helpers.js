@@ -9,6 +9,7 @@ import { Gateway } from '../src/gateway.js'
 import { MediaPrep } from '../src/media.js'
 import { DEFAULTS } from '../lib/config.js'
 import { paths } from '../lib/paths.js'
+import { watchHome } from './leftovers.js'
 
 export const ME = '15550100001@s.whatsapp.net'
 export const ME_LID = '90000000000001@lid'
@@ -19,8 +20,8 @@ export const BOB_LID = '90000000000003@lid'
 export const GROUP = '120363000000000001@g.us'
 
 export function tmpHome() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-gw-test-'))
-  return dir
+  // Whatever a test starts in here is stopped when its file ends, and the suite fails on it.
+  return watchHome(fs.mkdtempSync(path.join(os.tmpdir(), 'wa-gw-test-')))
 }
 
 export class FakeSocket {

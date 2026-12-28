@@ -8,6 +8,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gatewayRpc } from '../src/assistant/gateway-rpc.js'
+import { watchHome } from './leftovers.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -22,7 +23,7 @@ test('the assistant calls the gateway with starting switched off', async () => {
 })
 
 test('with no service running, the real runtime refuses and starts nothing', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wa assist rpc '))
+  const home = watchHome(fs.mkdtempSync(path.join(os.tmpdir(), 'wa assist rpc ')))
   const gw = path.join(home, '.whatsapp-gateway')
   const code = `import * as runtime from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'lib', 'runtime.js')).href)}
 import { gatewayRpc } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'src', 'assistant', 'gateway-rpc.js')).href)}

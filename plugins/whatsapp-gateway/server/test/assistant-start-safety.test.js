@@ -10,6 +10,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpHome } from './helpers.js'
+import { findLeftovers, stopLeftovers } from './leftovers.js'
 import { assistantPaths, ensureFolders, loadSettings, saveSettings, readRecord } from '../src/assistant/home.js'
 import { loadState, saveState } from '../src/assistant/state.js'
 import { running } from '../src/assistant/control.js'
@@ -45,11 +46,22 @@ function installed() {
     fs.writeFileSync(codex, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 })
   }
   const P = ensureFolders(assistantPaths(env.WA_GATEWAY_HOME))
-  return { env, cli, codex, P }
+  return { env, cli, codex, P, home }
 }
 
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
-const stop = P => { try { const r = JSON.parse(fs.readFileSync(P.run, 'utf8')); process.kill(r.pid) } catch {} }
+// Both the assistant and the service that "on" started, even when run.json was the damaged file.
+const stop = s => {
+  spawnSync(process.execPath, [path.join(ROOT, 'bin', 'wa-gateway.js'), 'stop'], { env: s.env, encoding: 'utf8', timeout: 60000 })
+  // A run.json damaged on purpose names no one until the assistant writes it again: looked at
+  // until nothing is left, for a few seconds at most.
+  for (let i = 0; i < 10; i++) {
+    const left = findLeftovers([s.home])
+    if (!left.length && i >= 2) break
+    stopLeftovers(left)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+  }
+}
 const damaged = (P, name) => fs.readdirSync(P.dir).filter(f => f.startsWith(`${name}.damaged-`))
 
 test('installed: a damaged run.json does not stop "start", "ensure" or "on"; it counts as absent', { timeout: 180000 }, async () => {
@@ -72,7 +84,7 @@ test('installed: a damaged run.json does not stop "start", "ensure" or "on"; it 
     assert.equal(r.status, 0, r.stderr + r.stdout)
     r = s.cli('on', '--codex', s.codex)
     assert.equal(r.status, 0, r.stderr + r.stdout)
-  } finally { stop(s.P) }
+  } finally { stop(s) }
 })
 
 test('installed: a damaged state.json or settings.json falls back to the last good copy and is kept aside', { timeout: 180000 }, async () => {
@@ -95,7 +107,7 @@ test('installed: a damaged state.json or settings.json falls back to the last go
     const r = s.cli('ensure')
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.ok(running(s.P))
-  } finally { stop(s.P) }
+  } finally { stop(s) }
 })
 
 test('a run.json that cannot be read is absent to running()', () => {
