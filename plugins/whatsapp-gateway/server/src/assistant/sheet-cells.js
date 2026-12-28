@@ -11,10 +11,11 @@ export const keyOf = h => String(h ?? '').trim().toLowerCase()
 
 // A clean number: digits, Indian or Western commas, one decimal point, a leading rupee sign or minus.
 export function cleanNumber(text) {
-  const t = String(text ?? '').trim().replace(/^(₹|rs\.?|inr)\s*/i, '')
+  const t = String(text ?? '').trim().replace(/^(₹|rs\.?|inr)\s*/i, '').replace(/\s*\/-$/, '')
   if (!/^-?(\d+|\d{1,3}(,\d{2})*,\d{3}|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(t)) return null
   const digits = t.replace(/^-/, '')
   if (/^0\d/.test(digits)) return null // a leading zero is an id or a code, never an amount
+  if (digits.replace(/\D/g, '').length > 15) return null // more digits than a sheet keeps exactly
   const n = Number(t.replace(/,/g, ''))
   return Number.isFinite(n) ? n : null
 }
@@ -32,6 +33,17 @@ export function clearDate(text) {
 }
 
 const isDateFormat = f => /^DATE/.test(String(f?.type || ''))
+// The date format a typed date shows in: the order of the owner's own text.
+export const datePattern = text => (/^\d{4}-/.test(String(text)) ? 'yyyy-mm-dd' : `dd${String(text).match(/[-/.]/)?.[0] || '-'}mm${String(text).match(/[-/.]/)?.[0] || '-'}yyyy`)
+const DATE_COL = /date|dated|\bday\b|\bdob\b|birth|tarikh|tareekh|\bdin\b/i
+
+// A date with no year ("28/12") in a date column gets the current year, so the owner sees the
+// full date before the yes.
+export function withYear(column, value, now = new Date()) {
+  const m = String(value ?? '').trim().match(/^(\d{1,2})([-/.])(\d{1,2})$/)
+  if (!m || !DATE_COL.test(String(column ?? '')) || Number(m[3]) > 12 || Number(m[1]) > 31) return value
+  return `${m[1]}${m[2]}${m[3]}${m[2]}${now.getFullYear()}`
+}
 
 // A column's kind from its last filled cells: 'date' (with its format), 'number', 'text', or
 // 'empty' when the column holds nothing yet. Cells without a kind (a plain grid) count as text.
@@ -39,6 +51,13 @@ export function columnKind(cells) {
   const filled = cells.filter(c => c && !(c.text === '' && c.kind === 'empty'))
   if (!filled.length) return { kind: 'empty' }
   const last = filled.slice(-LOOK_BACK)
+  // Plain text cells with no kind: the column's look decides, and anything unclear is guessed
+  // value by value (a clean amount a number, a clear date a date), never text by default.
+  if (last.every(c => c.kind === 'plain')) {
+    if (last.every(c => clearDate(c.text) != null)) return { kind: 'date', format: { type: 'DATE', pattern: datePattern(last.at(-1).text) } }
+    if (last.every(c => cleanNumber(c.text) != null)) return { kind: 'number', format: null }
+    return { kind: 'guess' }
+  }
   if (last.every(c => c.kind === 'number' && isDateFormat(c.format))) return { kind: 'date', format: last.at(-1).format }
   if (last.every(c => c.kind === 'number' && !isDateFormat(c.format))) return { kind: 'number', format: last.at(-1).format || null }
   return { kind: 'text' }
@@ -53,12 +72,20 @@ export function typedCell(text, column, header) {
     if (serial == null) return asText
     return { cell: { userEnteredValue: { numberValue: serial }, userEnteredFormat: { numberFormat: column.format } }, want: { kind: 'number', value: serial } }
   }
+  if (column.kind === 'empty' || column.kind === 'guess') return guessCell(s, header, asText)
   const n = cleanNumber(s)
   if (n == null) return asText
-  if (column.kind === 'number') return { cell: { userEnteredValue: { numberValue: n } }, want: { kind: 'number', value: n } }
-  if (column.kind === 'empty' && !ID_NAME.test(String(header ?? '')) && s.replace(/\D/g, '').length < 10) {
-    return { cell: { userEnteredValue: { numberValue: n } }, want: { kind: 'number', value: n } }
-  }
+  if (column.kind === 'number') return { cell: { userEnteredValue: { numberValue: n }, ...(column.format ? { userEnteredFormat: { numberFormat: column.format } } : {}) }, want: { kind: 'number', value: n } }
+  return asText
+}
+
+// A column that holds nothing yet, or plain cells of no clear kind: a clear date becomes a date,
+// a clean amount a number; phone, pin, ids and leading zeros stay text.
+function guessCell(s, header, asText) {
+  const serial = clearDate(s)
+  if (serial != null) return { cell: { userEnteredValue: { numberValue: serial }, userEnteredFormat: { numberFormat: { type: 'DATE', pattern: datePattern(s) } } }, want: { kind: 'number', value: serial } }
+  const n = cleanNumber(s)
+  if (n != null && !ID_NAME.test(String(header ?? '')) && s.replace(/\D/g, '').length < 10) return { cell: { userEnteredValue: { numberValue: n } }, want: { kind: 'number', value: n } }
   return asText
 }
 
@@ -85,7 +112,7 @@ export function readCell(c) {
 export function sameCell(got, want, asked) {
   if (got.kind === 'plain' || got.kind === 'empty') {
     if (want.kind === 'text') return got.text.trim() === String(want.value).trim()
-    return got.kind === 'plain' && (cleanNumber(got.text) === want.value || got.text.trim() === String(asked ?? '').trim())
+    return got.kind === 'plain' && (cleanNumber(got.text) === want.value || clearDate(got.text) === want.value || got.text.trim() === String(asked ?? '').trim())
   }
   if (want.kind === 'number') return got.kind === 'number' && Math.abs(got.value - want.value) < 1e-9
   return (got.kind === 'text' ? got.value : got.text).trim() === String(want.value).trim()

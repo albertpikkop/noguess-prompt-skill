@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { tmpHome } from './helpers.js'
 import { DriveSheets, driveArgs, drivePrompt, toolCalls, appendRequest, DRIVE_APP, MARKER } from '../src/assistant/drive-sheets.js'
+import { withYear, cleanNumber } from '../src/assistant/sheet-cells.js'
 import { reachOldSheets } from '../src/assistant/move-sheets.js'
 import { assistantPaths, ensureFolders, SETTINGS_DEFAULTS } from '../src/assistant/home.js'
 
@@ -147,7 +148,7 @@ test('the program builds the write: one appendCells, plain text in row-1 order, 
 test('a row is written only as built, into the right tab, and read back from the raw result', async () => {
   const f = fakeDrive()
   const r = await f.d.append(SHEET, 'Orders', { Customer: 'Sunita', Amount: '1,600', Date: '28/12' })
-  assert.deepEqual(r, { row: 3, readBack: { Date: '28/12', Customer: 'Sunita', Amount: '1,600' } })
+  assert.deepEqual(r, { row: 3, checked: true, readBack: { Date: '28/12', Customer: 'Sunita', Amount: '1,600' } })
   assert.deepEqual(f.sheet.rows.at(-1), ['28/12', 'Sunita', '1,600'])
   assert.equal(f.turns[1].t.requests[0].appendCells.sheetId, 1234, 'the Orders tab, not the first tab')
   for (const turn of f.turns) assert.ok(!/Ravi/.test(turn.input), 'no other rows or chat in the prompt')
@@ -282,4 +283,100 @@ test('sheet turns handle an older Codex as the brain does: an unknown flag is dr
   assert.ok(f.d.settings.codexDroppedFlags.includes('--ignore-rules'))
   f.d.run = async () => ({ code: 2, stdout: '', stderr: "error: unexpected argument '--sandbox' found" })
   await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Asha' }), /too old/)
+})
+
+test('a write turn is never run again, even when Codex stops after writing', async () => {
+  const f = fakeDrive()
+  const realRun = f.d.run
+  let writes = 0
+  f.d.run = async (c, a, o) => {
+    const r = await realRun(c, a, o)
+    if (taskOf(o.input).op !== 'write') return r
+    writes++
+    fs.rmSync(a[a.indexOf('--output-last-message') + 1], { force: true })
+    return { code: -1, stdout: r.stdout, stderr: 'model: gpt-6-luna\nwarning: unknown config key\n(stopped after 120 s)' }
+  }
+  await assert.rejects(f.d.append(SHEET, 'Orders', { Customer: 'Asha' }))
+  assert.equal(writes, 1)
+  assert.equal(f.sheet.rows.length, 3, 'one row, never two')
+  // A read turn that used the connector is not run again either; one refused at start-up is.
+  let reads = 0
+  const g = fakeDrive()
+  g.d.run = async () => { reads++; return { code: 1, stdout: call('get_spreadsheet_metadata', {}, sc({})), stderr: 'model not available' } }
+  await assert.rejects(g.d.append(SHEET, 'Orders', { Customer: 'Asha' }))
+  assert.equal(reads, 1)
+})
+
+test('more than 15 digits stays text, even in a number column', async () => {
+  const f = fakeDrive({ headers: ['Ref', 'Amount'], rows: [[num(5), num(10)]] })
+  await f.d.append(SHEET, 'Orders', { Ref: '12345678901234567', Amount: '20' })
+  assert.deepEqual(f.sheet.cells.at(-1)[0].effectiveValue, { stringValue: '12345678901234567' })
+  assert.equal(f.sheet.cells.at(-1)[1].effectiveValue.numberValue, 20)
+})
+
+test('a big tab is read whole once, in blocks; after that only a window around the kept end', async () => {
+  const rows = Array.from({ length: 450 }, (_, i) => [String(i), num(i)])
+  const f = fakeDrive({ headers: ['Item', 'Amount'], rows })
+  const r = await f.d.append(SHEET, 'Orders', { Item: 'x', Amount: '5' })
+  assert.equal(r.row, 452)
+  const firstRanges = f.turns.filter(t => t.t.op === 'prepare').map(t => t.t.columnRange)
+  assert.deepEqual(firstRanges, ["'Orders'!A2:Z201", "'Orders'!A202:Z401", "'Orders'!A402:Z601"])
+  f.turns.length = 0
+  const r2 = await f.d.append(SHEET, 'Orders', { Item: 'y', Amount: '6' })
+  assert.equal(r2.row, 453)
+  assert.deepEqual(f.turns.filter(t => t.t.op === 'prepare').map(t => t.t.columnRange), ["'Orders'!A449:Z502"], 'one small window')
+  // Rows removed by hand since: the kept end is no longer the end, so the tab is read whole again.
+  f.sheet.cells.splice(400, 30)
+  f.turns.length = 0
+  const r3 = await f.d.append(SHEET, 'Orders', { Item: 'z', Amount: '7' })
+  assert.equal(r3.row, 424)
+  assert.equal(f.turns.filter(t => t.t.op === 'prepare').length, 4)
+})
+
+test('plain text cells without a kind: a clean amount and a clear date still go in as a number and a date', async () => {
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Amount'], rows: [['27/12/2026', 'Tea', '40']] })
+  // The connector answers with a plain grid of strings.
+  const realRun = f.d.run
+  f.d.run = async (c, a, o) => {
+    const r = await realRun(c, a, o)
+    const plain = r.stdout.split('\n').map(line => {
+      const e = JSON.parse(line)
+      const sc0 = e.item.result?.structured_content
+      if (e.item.tool !== 'get_spreadsheet_cells' || !sc0?.rowData) return line
+      const values = sc0.rowData.map(rw => rw.values.map(c2 => c2.formattedValue ?? ''))
+      return call('get_spreadsheet_cells', e.item.arguments, sc({ range: sc0.range, values }))
+    })
+    return { ...r, stdout: plain.join('\n') }
+  }
+  const r = await f.d.append(SHEET, 'Orders', { Date: '28/12/2026', Item: 'Milk', Amount: '4,250/-' })
+  const last = f.sheet.cells.at(-1)
+  assert.equal(last[0].effectiveValue.numberValue, 46384)
+  assert.equal(last[0].effectiveFormat.numberFormat.pattern, 'dd/mm/yyyy')
+  assert.equal(last[2].effectiveValue.numberValue, 4250)
+  assert.equal(r.checked, true)
+  assert.equal((await f.d.prepare(SHEET, 'Orders')).shape, 'plain')
+})
+
+test('the mask keeps every known format in the row; ranges match with or without quotes', async () => {
+  const D = num(46383, 'DATE', 'dd-mm-yyyy')
+  const f = fakeDrive({ headers: ['Date', 'Item', 'Amount'], rows: [[D, 'Tea', num(40, 'CURRENCY', '₹#,##0')]] })
+  await f.d.append(SHEET, 'Orders', { Item: 'Milk', Amount: '50' })
+  const sent = f.turns.find(t => t.t.op === 'write').t.requests[0].appendCells
+  assert.equal(sent.fields, 'userEnteredValue,userEnteredFormat.numberFormat')
+  assert.deepEqual(sent.rows[0].values[0], { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'dd-mm-yyyy' } } }, 'an empty cell keeps the date format')
+  assert.equal(sent.rows[0].values[2].userEnteredFormat.numberFormat.type, 'CURRENCY')
+  // A connector that echoes the range without quotes still counts.
+  const g = fakeDrive()
+  const realRun = g.d.run
+  g.d.run = async (c, a, o) => { const r = await realRun(c, a, o); return { ...r, stdout: r.stdout.replace(/'Orders'!/g, 'Orders!') } }
+  assert.equal((await g.d.append(SHEET, 'Orders', { Customer: 'Asha' })).row, 3)
+})
+
+test('a date with no year gets this year before the yes; 4,250/- is 4250', () => {
+  const now = new Date('2026-12-28T10:00:00')
+  assert.equal(withYear('Date', '28/12', now), '28/12/2026')
+  assert.equal(withYear('Item', '1/2', now), '1/2', 'only in a date column')
+  assert.equal(withYear('Date', '28/12/2025', now), '28/12/2025')
+  assert.equal(cleanNumber('4,250/-'), 4250)
+  assert.equal(cleanNumber('Rs 1,60,000'), 160000)
 })

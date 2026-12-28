@@ -166,6 +166,8 @@ async function upgrade() {
     return
   }
   for (const s of sheetsOk.skipped) console.log(`Not used: ${s.link} (${s.why}).`)
+  if (sheetsOk.shape === 'typed') console.log('Google Drive in Codex gives each cell with its kind: new amounts and dates go in as numbers and dates, like the rows above them.')
+  if (sheetsOk.shape === 'plain') console.log('Google Drive in Codex gives cells as plain text only: a clean amount goes in as a number and a clear date as a date; anything else as text.')
   for (const sh of sheetsOk.reached) parts.sheets.addDrive(sh)
   if (sheetsOk.reached.length) {
     parts.memory.setSheets(parts.sheets.list())
