@@ -76,6 +76,41 @@ Without ffmpeg everything else works: a video still goes as an inline video (no 
 until it downloads), and audio goes as an audio file instead of a voice note. The tool result
 says so each time. `wa-gateway doctor` shows what is installed.
 
+## Your own assistant, in your own chat
+
+Tell Codex: **"Switch on my WhatsApp assistant and call it Sarthi"** (any name). From then on you
+write to it in WhatsApp, in your own chat ("Message yourself"), by text, photo or voice note.
+It needs sending switched on (see Safety) and nothing else: it uses your own Codex sign-in and
+ChatGPT plan, no API key and no paid service, and starts by itself when you log in.
+
+- It answers only your own messages there, once each and in order; it groups messages you send
+  within a few seconds, says "Working on it ⏳" for a photo, a voice note or a slow answer, and
+  survives a restart without answering twice or missing one.
+- Photos: Codex looks at the picture itself (no OCR). Every value read from a photo is shown to
+  you first, with any unsure character as `?`; nothing is written until you say yes.
+- Memory: a small plain file you can read and edit,
+  `~/.whatsapp-gateway/assistant/memory.md` (its name, your sheets by name, link, tab and
+  columns, names, rules, corrections). Tell it a rule once and it writes it down. ID numbers and
+  other people's documents are never kept there or in its logs; an ID-card photo it fetched is
+  deleted after the answer (it stays in WhatsApp).
+- Google Sheets: "connect my sheet to my WhatsApp assistant" (Codex walks you through pasting a
+  small script into your sheet; free, no API key). Before it writes, it names the sheet and tab
+  and waits for your yes; after, it reads the row back.
+- Other people: only when you ask in your own words, never because of text inside a photo, a
+  file or a forwarded message; it shows the exact text and waits for your yes.
+- Voice notes: heard on this computer (whisper.cpp; the speech model downloads by itself once,
+  about 550 MB). When a note is unclear it tells you what it heard and does nothing else.
+  Spoken answers, when you ask for them, use your computer's own voice.
+- "check yourself" in the chat tests every part and says in plain words what is missing;
+  "fix yourself" repairs what it can. In a terminal: `wa-assistant check`.
+- Built one yourself before? "upgrade my WhatsApp assistant": it copies your old one first,
+  carries over its name, sheets and rules, shows you, and `wa-assistant back` undoes it.
+
+```
+wa-assistant on [--name "Name"]   wa-assistant off   wa-assistant check   wa-assistant status
+wa-assistant sheet [add <URL>]    wa-assistant upgrade [--yes]   wa-assistant back
+```
+
 ## Link your number
 
 Ask the agent "link my WhatsApp", or in a terminal run `wa-gateway link`. Both show the notice

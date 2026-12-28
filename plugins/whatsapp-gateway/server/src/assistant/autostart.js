@@ -15,8 +15,8 @@ export function autostartFile({ platform = process.platform, env = process.env, 
     const appData = env.APPDATA || path.win32.join(home, 'AppData', 'Roaming')
     return path.win32.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', `${NAME}.cmd`)
   }
-  if (platform === 'darwin') return path.join(home, 'Library', 'LaunchAgents', `${MAC_LABEL}.plist`)
-  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'autostart', 'whatsapp-assistant.desktop')
+  if (platform === 'darwin') return path.posix.join(home, 'Library', 'LaunchAgents', `${MAC_LABEL}.plist`)
+  return path.posix.join(env.XDG_CONFIG_HOME || path.posix.join(home, '.config'), 'autostart', 'whatsapp-assistant.desktop')
 }
 
 export function autostartContent({ platform = process.platform, node = process.execPath, script }) {

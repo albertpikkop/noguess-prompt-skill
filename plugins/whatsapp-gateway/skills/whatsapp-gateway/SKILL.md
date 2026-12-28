@@ -8,7 +8,10 @@ description: >-
   WhatsApp ("what did the group say", "find the message about the invoice", "who is in
   the group", "send this PDF to ...", "link my WhatsApp", "update my WhatsApp skill").
   Tools are named whatsapp_*. In the owner's own chat ("Message yourself") it answers
-  freely; never message anyone else the owner did not name in this conversation.
+  freely; never message anyone else the owner did not name in this conversation. Also the
+  owner's own ready-made assistant in that chat ("switch on my WhatsApp assistant", "call it
+  Sarthi", "check my assistant", "connect my sheet to my WhatsApp assistant", "upgrade my
+  WhatsApp assistant"): the wa-assistant command.
 ---
 
 # WhatsApp gateway
@@ -89,6 +92,48 @@ id); a send there returns `selfChat: true`.
 6. After a send, report the chat name and the message id. Never say it was read or received:
    WhatsApp accepting a message is not a person seeing it.
 
+## The owner's own assistant (wa-assistant)
+
+A ready, tested assistant that answers the owner in their own chat, with the owner's own Codex
+sign-in and plan. You only name it and switch it on; it runs by itself from then on, also after
+a restart. The command is `wa-assistant` (full path: Mac `~/.whatsapp-gateway/bin/wa-assistant`,
+Windows `& "$HOME\.whatsapp-gateway\bin\wa-assistant.cmd"`). Ask once to run it outside the sandbox.
+
+**"Switch on my WhatsApp assistant (and call it ...)":**
+
+1. Run `wa-assistant on --name "<the name the owner chose>"`. If it says Codex was not found, run
+   it again with `--codex "<the full path of the codex program you are running in>"`.
+2. Run `wa-assistant check`. Tell the owner in plain words each line that starts with ❌ and what
+   to do. Sending must be on for it to answer: only the owner switches that on, in their own
+   terminal (`wa-gateway sending on`); never do it for them.
+3. Tell the owner: write "hello" in your own chat ("Message yourself"); "check yourself" there
+   tests every part; "fix yourself" repairs what it can. The memory is a plain file they may read
+   and edit: `~/.whatsapp-gateway/assistant/memory.md`.
+
+While it is on, do not answer the owner's self-chat messages yourself: only one assistant may
+answer. It already skips its own answers, groups quick messages, says "Working on it" for a
+long job, reads photos itself, listens to voice notes on this computer, writes a rule down when
+told once, shows a sheet row and waits for "yes" before writing it, and shows a message for
+another person and waits for "yes" before sending it.
+
+**"Connect my sheet to my WhatsApp assistant":** run `wa-assistant sheet`. Walk the owner through
+its five steps in their browser (the script file it names is what they paste into Extensions >
+Apps Script). When they give you the Web app URL, run `wa-assistant sheet add "<URL>"` and tell
+them the sheet and tabs it reports. They may also send the URL in their own chat instead.
+
+**The owner built an assistant themselves earlier** (a folder in `~/.whatsapp-gateway` other
+than `app`, `assistant`, `auth`, `bin`, `launcher`, `logs`, `media`, `src`, `tmp`), and asks to
+upgrade, or `wa-assistant on` or `check` mentions it:
+
+1. Run `wa-assistant upgrade`. It copies that folder to `~/.whatsapp-gateway-backups/` first and
+   changes nothing in it. Show the owner what it printed: the name, sheets and rules it found,
+   and whether the old one is running.
+2. Only after the owner's yes: `wa-assistant upgrade --yes`. It carries those over into the
+   memory file, stops the old one if it runs, and switches this one on.
+3. Tell them the way back: `wa-assistant back` (this one off, the old one started again).
+
+Off: `wa-assistant off` (memory, sheets and settings stay). Logs hold no message text.
+
 ## Updating (when the owner asks)
 
 The owner says something like "update my WhatsApp skill". Do every step yourself; never hand
@@ -106,9 +151,10 @@ them outside the sandbox.
    Windows `& "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd"`). Check `version`, that
    `sending.dailyLimit` is `"none"` or the owner's own number, and that `sending.enabled` and
    `linked` are as before. Service not running afterwards? Call `whatsapp_status`.
-3. The owner's own agent (a folder in `~/.whatsapp-gateway` other than `app`, `auth`, `bin`,
-   `launcher`, `logs`, `media`, `src`, `tmp`), in this order. Never edit `auth/`, `store.db` or
-   `config.json`.
+3. The owner's own agent (a folder in `~/.whatsapp-gateway` other than `app`, `assistant`,
+   `auth`, `bin`, `launcher`, `logs`, `media`, `src`, `tmp`): first offer the ready assistant
+   instead ("The owner's own assistant" above: `wa-assistant upgrade`). If the owner wants to keep
+   their own, do this, in this order. Never edit `auth/`, `store.db` or `config.json`.
    1. Copy the whole folder to `~/.whatsapp-gateway-backups/<folder>-<date and time>` first, and
       tell the owner where. Edit nothing before the copy exists.
    2. Make it skip every message with `sentByAgent: true` when it picks what to answer (add this
