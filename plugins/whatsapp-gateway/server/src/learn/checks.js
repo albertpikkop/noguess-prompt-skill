@@ -3,15 +3,16 @@
 // a given memory and looks at the answer only: no row is written and nobody is messaged, since
 // the answer is never acted on.
 import { redact } from '../assistant/redact.js'
+import { holdsNumber, asDigits } from './guard.js'
 
 export const MAX_REPLAY = 8
 
 const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim()
-const list = a => (Array.isArray(a) ? a.map(clean).filter(Boolean).slice(0, 5) : [])
+const list = a => (Array.isArray(a) ? a.map(clean).filter(s => s && !holdsNumber(s)).slice(0, 5) : [])
 
 // A check as stored, from what the night's Codex turn proposed. Null when it checks nothing.
 export function makeCheck(c, t) {
-  const ask = redact(clean(c?.ask)).slice(0, 400)
+  const ask = redact(asDigits(clean(c?.ask))).slice(0, 400)
   if (!ask) return null
   const check = {
     id: `c${t.toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -50,16 +51,21 @@ export async function runCheck(brain, check, memory, { name, now }) {
 }
 
 // The night's lessons against the checks. Worse means a check the old memory passes and the new
-// one fails; a check both fail is not the lessons' fault. Returns { worse, results }.
+// one fails; a check both fail is not the lessons' fault. When the brain could not answer (Codex
+// offline, a plan limit), nothing is proven: `unproven`, and the lessons wait. Returns
+// { worse, unproven, results }.
 export async function replay(brain, checks, { oldMemory, newMemory, name, now }) {
   const results = []
   let worse = false
+  let unproven = false
   for (const c of checks.slice(-MAX_REPLAY)) {
     const n = await runCheck(brain, c, newMemory, { name, now })
     if (n.pass) { results.push({ id: c.id, pass: true }); continue }
+    if (n.error) { unproven = true; break }
     const o = await runCheck(brain, c, oldMemory, { name, now })
+    if (o.error) { unproven = true; break }
     if (o.pass) worse = true
     results.push({ id: c.id, pass: false, oldPass: o.pass, why: n.why })
   }
-  return { worse, results }
+  return { worse, unproven, results }
 }

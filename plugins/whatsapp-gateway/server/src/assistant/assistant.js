@@ -196,7 +196,7 @@ export class Assistant {
     if (only && isCheck(only) && this.commands.check) { await this.notice(0); return { text: await this.commands.check(), kinds: ['check'] } }
     if (only && isFix(only) && this.commands.fix) { await this.notice(0); return { text: await this.commands.fix(), kinds: ['fix'] } }
     // "what did you learn", "forget that", "stop learning" (src/learn): null for anything else.
-    if (only && this.commands.learn) { const t = await this.commands.learn(only); if (t) return { text: t, kinds: ['learn'] } }
+    if (only && !batch[0].forwarded && !this.pending && this.commands.learn) { const t = await this.commands.learn(only); if (t) return { text: t, kinds: ['learn'] } }
     // Only a link the owner typed: a forwarded message is content, never an order.
     const url = batch.filter(m => !m.forwarded).map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
     if (url && this.sheets?.connect) return { text: await this.connectSheet(url), kinds: ['sheet-connect'] }

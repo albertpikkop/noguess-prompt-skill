@@ -8,7 +8,8 @@
 // The night's work runs alongside the assistant's answers, never in their way: it is started and
 // not waited for, and it never touches state.json or a pending yes.
 import { learnPaths, loadLearnState, saveLearnState, loadChecks, saveChecks, backupMemory } from './files.js'
-import { splitLessons } from './guard.js'
+import { createHash } from 'node:crypto'
+import { splitLessons, isProtected } from './guard.js'
 import { applyEdits, removeLines, undoEdits } from './edit.js'
 import { makeCheck, replay } from './checks.js'
 import { gather, nightPrompt, NIGHT_SCHEMA } from './night.js'
@@ -18,6 +19,9 @@ import { learnCommand, SAY } from './commands.js'
 export const QUIET_MS = 30 * 60 * 1000
 export const MAX_LESSONS = 5
 export const MAX_TRIES = 2
+// After a failed try (Codex offline, a plan limit), wait this long before the second.
+export const RETRY_MS = 60 * 60 * 1000
+const hash = t => createHash('sha256').update(String(t)).digest('hex')
 const MORNING = [7, 12]
 const REPORT_MAX_AGE_MS = 36 * 3600 * 1000
 const NOTED = 'Noted in memory: '
@@ -47,9 +51,8 @@ export class Learner {
   recover() {
     const n = this.state.night
     if (n?.phase !== 'commit') return
-    const have = new Set(this.memory.read().split('\n'))
-    const landed = (n.change.added || []).every(a => [...have].some(l => l.includes(a.text)))
-    if (landed && (n.change.added.length || n.change.removed.length)) this.record(n.change, n.key, n.lastT)
+    const landed = hash(this.memory.read()) === n.after
+    if (landed) this.record(n.change, n.key, n.lastT)
     else this.state = { ...this.state, night: { key: n.key, phase: 'thinking', tries: n.tries || 1 } }
     this.save()
     this.log('learn-recovered', { landed })
@@ -57,7 +60,7 @@ export class Learner {
 
   record(change, key, lastT) {
     const entry = { at: this.now(), from: 'night', added: change.added, removed: change.removed, backup: change.backup }
-    const report = change.added.length ? { at: this.now(), text: morningLine(change.added) } : null
+    const report = change.added.length || change.removed.length ? { at: this.now(), text: morningLine(change) } : null
     this.state = { ...this.state, history: [...this.state.history, entry], doneNight: key, lastT, night: null, report }
   }
 
@@ -68,15 +71,15 @@ export class Learner {
     if (c === 'stop') { this.state = { ...this.state, paused: true }; this.save(); return SAY.stopped }
     if (c === 'start') { this.state = { ...this.state, paused: false }; this.save(); return SAY.started }
     if (c === 'what') return this.whatLearned()
-    if (this.running) await this.running.catch(() => {})
     return this.forget()
   }
 
   whatLearned() {
-    const kept = this.state.history.filter(h => h.from === 'night' && !h.undone).slice(-5).flatMap(h => h.added)
+    const nights = this.state.history.filter(h => h.from === 'night' && !h.undone).slice(-5)
+    const lines = nights.flatMap(h => [...h.added.map(a => `- ${a.text}`), ...h.removed.map(r => `- no longer: ${r.text}`)])
     const paused = this.state.paused ? '\n(Learning by myself is stopped; say "start learning" to go on.)' : ''
-    if (!kept.length) return SAY.nothingLearned + paused
-    return `What I learned by myself lately:\n${kept.slice(-8).map(a => `- ${a.text}`).join('\n')}\nSay "forget that" to drop the newest, or "stop learning".${paused}`
+    if (!lines.length) return SAY.nothingLearned + paused
+    return `What I learned by myself lately:\n${lines.slice(-8).join('\n')}\nSay "forget that" to drop the newest, or "stop learning".${paused}`
   }
 
   // The newest thing learned goes: a note made in the chat, or the last night's lessons.
@@ -126,14 +129,15 @@ export class Learner {
     const r = this.state.report
     if (r && now - r.at > REPORT_MAX_AGE_MS) { this.state = { ...this.state, report: null }; this.save() }
     else if (r && say && hour >= MORNING[0] && hour < MORNING[1] && r.at < todayAt(now, MORNING[0])) {
-      this.state = { ...this.state, report: null }
-      this.save()
-      this.running = Promise.resolve(say(r.text)).catch(e => this.log('learn-morning-error', { err: e.message })).finally(() => { this.running = null })
+      this.running = Promise.resolve(say(r.text))
+        .then(() => { this.state = { ...this.state, report: null }; this.save() })
+        .catch(e => this.log('learn-morning-error', { err: e.message }))
+        .finally(() => { this.running = null })
       return { morning: true }
     }
     const due = this.due(now)
     if (!due) return null
-    this.running = this.night(due).catch(e => this.log('learn-error', { err: e.message })).finally(() => { this.running = null })
+    this.running = this.night(due).catch(e => { this.log('learn-error', { err: e.message }); this.later() }).finally(() => { this.running = null })
     return { night: due }
   }
 
@@ -146,6 +150,7 @@ export class Learner {
     if (!last || now - last.t < QUIET_MS) return null
     if (!turns.some(c => c.who === 'owner' && c.t > this.state.lastT)) return null
     const tries = this.state.night?.key === key ? this.state.night.tries || 0 : 0
+    if (this.state.night?.key === key && this.state.night.retryAfter > now) return null
     if (tries >= MAX_TRIES) { this.state = { ...this.state, doneNight: key, night: null }; this.save(); return null }
     return key
   }
@@ -160,13 +165,20 @@ export class Learner {
     const out = await this.think(nightPrompt({ memory: before, convo: g.convo, results: g.results, name: this.settings.name || 'Assistant' }))
     const { kept, dropped } = splitLessons((out?.lessons || []).slice(0, MAX_LESSONS))
     if (dropped.length) this.log('learn-dropped', { dropped })
-    const remove = (out?.remove || []).map(String)
+    // An old line goes only when a new lesson replaces it, and never a line about sending,
+    // asking first or safety (those are the owner's own and stay).
+    const remove = kept.length ? (out?.remove || []).map(String).filter(r => !isProtected(r)) : []
     const born = (out?.checks || []).map(c => makeCheck(c, this.now())).filter(Boolean)
     const checks = saveChecks(this.L, [...loadChecks(this.L), ...born])
     const edits = applyEdits(before, { add: kept, remove }, { workDir: this.L.work })
     if (!edits.added.length && !edits.removed.length) { this.finishNight(key, g.lastT); return { learned: 0 } }
     const proof = await replay(this.brain, checks, { oldMemory: before, newMemory: edits.text, name: this.settings.name, now: this.now() })
     saveChecks(this.L, checks.map(c => { const r = proof.results.find(x => x.id === c.id); return r ? { ...c, lastPass: r.pass } : c }))
+    if (proof.unproven) {
+      this.log('learn-unproven', {})
+      this.later()
+      return { learned: 0, unproven: true }
+    }
     if (proof.worse) {
       this.log('learn-rolled-back', { failed: proof.results.filter(r => !r.pass && r.oldPass).map(r => r.id) })
       this.finishNight(key, g.lastT)
@@ -178,11 +190,13 @@ export class Learner {
   // The owner may have chatted (and a rule been noted) while the night's work ran: the same
   // edits go onto memory.md as it is now.
   commit(key, lastT, before, edits) {
+    // "stop learning" said while the night's work ran: nothing is kept.
+    if (this.state.paused) { this.state = { ...this.state, night: null }; this.save(); return { learned: 0, paused: true } }
     const now = this.memory.read()
     const final = now === before ? edits : applyEdits(now, { add: edits.added, remove: edits.removed.map(r => r.text) }, { workDir: this.L.work, maxChars: Infinity })
     const backup = backupMemory(this.L, now, this.now())
     const change = { added: final.added, removed: final.removed, backup }
-    this.state = { ...this.state, night: { key, phase: 'commit', lastT, change, tries: this.state.night?.tries || 1 } }
+    this.state = { ...this.state, night: { key, phase: 'commit', lastT, change, after: hash(final.text), tries: this.state.night?.tries || 1 } }
     this.save()
     this.memory.write(final.text)
     this.record(change, key, lastT)
@@ -191,13 +205,21 @@ export class Learner {
     return { learned: change.added.length, removed: change.removed.length }
   }
 
+  // Not done tonight: the second try waits an hour.
+  later() {
+    if (!this.state.night) return
+    this.state = { ...this.state, night: { ...this.state.night, phase: 'thinking', retryAfter: this.now() + RETRY_MS } }
+    this.save()
+  }
+
   finishNight(key, lastT) {
     this.state = { ...this.state, doneNight: key, lastT, night: null }
     this.save()
   }
 }
 
-export function morningLine(added) {
-  const list = added.slice(0, 3).map(a => a.text).join('; ')
-  return `Last night I learned from our chats: ${list}${added.length > 3 ? ` (and ${added.length - 3} more)` : ''}. Say "forget that" to undo it.`
+export function morningLine({ added = [], removed = [] }) {
+  const items = [...added.map(a => a.text), ...removed.map(r => `no longer "${r.text}"`)]
+  const list = items.slice(0, 3).join('; ')
+  return `Last night I learned from our chats: ${list}${items.length > 3 ? ` (and ${items.length - 3} more)` : ''}. Say "forget that" to undo it.`
 }

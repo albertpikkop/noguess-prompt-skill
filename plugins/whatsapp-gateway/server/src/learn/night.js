@@ -55,9 +55,14 @@ export function ownWords(text) {
 export function gather(P, since) {
   const turns = readLines(P.conversation).map(parse).filter(c => c && c.t > since)
   const convo = []
+  // The reply to a turn that was left out may quote what other people wrote: left out too.
+  let skipped = false
   for (const c of turns) {
-    if (c.who === 'owner') { const own = ownWords(c.text); if (own) convo.push({ t: c.t, who: 'owner', text: own.slice(0, 600) }) }
-    else convo.push({ t: c.t, who: 'assistant', text: String(c.text || '').slice(0, 300) })
+    if (c.who === 'owner') {
+      const own = ownWords(c.text)
+      skipped = !own
+      if (own) convo.push({ t: c.t, who: 'owner', text: own.slice(0, 600) })
+    } else if (!skipped) convo.push({ t: c.t, who: 'assistant', text: String(c.text || '').slice(0, 300) })
   }
   const events = readLines(P.log).slice(-5000).map(parse).filter(e => e && Date.parse(e.t) > since)
   const answered = events.filter(e => e.event === 'answered')

@@ -77,6 +77,6 @@ for (;;) {
   const s = loadSettings(P)
   if (!s.enabled) { log('daemon-stop', { reason: 'switched off' }); process.exit(0) }
   try { await a.tick() } catch (e) { log('tick-error', { err: redact(e.message) }); await sleep(5000) }
-  try { learner.idle({ say: t => a.say(t), busy: !!a.state.inflight || !!a.pending }) } catch (e) { log('learn-error', { err: e.message }) }
+  try { learner.idle({ say: t => a.say(t), busy: !!a.state.inflight || !!a.state.paused || (!!a.pending && Date.now() - a.pending.at < 30 * 60 * 1000) }) } catch (e) { log('learn-error', { err: e.message }) }
   await sleep(s.pollMs)
 }
