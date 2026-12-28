@@ -50,12 +50,41 @@ The starter runs the undo itself, so this works even for a release whose assista
 One-time setup, on your own computer, outside the repo checkout for the private key:
 
 ```
+REPO=albertpikkop/noguess-prompt-skill
 node plugins/whatsapp-gateway/server/src/update/release-cli.js keygen ~/wa-gateway-release.key
-gh api -X PUT repos/albertpikkop/noguess-prompt-skill/environments/wa-gateway-release
-gh secret set WA_GATEWAY_RELEASE_KEY --env wa-gateway-release --repo albertpikkop/noguess-prompt-skill < ~/wa-gateway-release.key
+
+# 1. The environment that holds the key: you must approve each run, and only a wa-gateway-v* tag
+#    may use it (no branch, so no other workflow on any branch can reach the key).
+gh api -X PUT repos/$REPO/environments/wa-gateway-release --input - <<EOF
+{"reviewers":[{"type":"User","id":$(gh api user -q .id)}],"prevent_self_review":false,
+ "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+EOF
+gh api -X POST repos/$REPO/environments/wa-gateway-release/deployment-branch-policies -f name='wa-gateway-v*' -f type=tag
+
+# 2. Only the repo admin may create, move or delete wa-gateway-v* tags.
+gh api -X POST repos/$REPO/rulesets --input - <<'EOF'
+{"name":"wa-gateway release tags","target":"tag","enforcement":"active",
+ "conditions":{"ref_name":{"include":["refs/tags/wa-gateway-v*"],"exclude":[]}},
+ "rules":[{"type":"creation"},{"type":"update"},{"type":"deletion"}],
+ "bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]}
+EOF
+
+# 3. Check all three before the key goes in.
+gh api repos/$REPO/environments/wa-gateway-release -q '.protection_rules[].type, .deployment_branch_policy'
+gh api repos/$REPO/environments/wa-gateway-release/deployment-branch-policies -q '.branch_policies[] | .type + " " + .name'
+gh api repos/$REPO/rulesets -q '.[] | .name + " " + .enforcement'
+
+# 4. The key into that environment only, then off this computer.
+gh secret set WA_GATEWAY_RELEASE_KEY --env wa-gateway-release --repo $REPO < ~/wa-gateway-release.key
 rm ~/wa-gateway-release.key      # or keep it in your password manager; never in the repo
 git add plugins/whatsapp-gateway/server/src/update/release-key.pem && git commit -m "chore: release key for self-update"
 ```
+
+Step 3 must show `required_reviewers`, `"custom_branch_policies":true`, `tag wa-gateway-v*` and
+`wa-gateway release tags active`; if any is missing, do not set the secret. `keygen` refuses
+when `release-key.pem` is there already: every installed assistant trusts that key, so a new one
+is made only on purpose (delete the file first, and know that installed assistants then need the
+install line again).
 
 Until `release-key.pem` is committed and installed, the assistant does not update (it says so if
 asked). Installs from before this folder existed need the install line once more.

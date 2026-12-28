@@ -3,6 +3,7 @@
 //   node release-cli.js keygen <private key file outside the repo>
 //       makes a new key pair: the public key goes into release-key.pem next to this file (commit
 //       it), the private key into the given file only (put it in the repo secret, then delete it).
+//       Refuses when release-key.pem is there already.
 //   node release-cli.js build <out folder>
 //       packs plugins/whatsapp-gateway and signs it with the private key in the environment
 //       variable WA_GATEWAY_RELEASE_KEY; refuses when that key does not match release-key.pem.
@@ -19,9 +20,12 @@ function keygen() {
   const out = path.resolve(target)
   if (out.startsWith(path.resolve(PLUGIN, '..', '..') + path.sep)) throw new Error('The private key file must be outside the repo.')
   if (fs.existsSync(out)) throw new Error(`${out} exists already; not overwritten.`)
+  // A new public key over the one installed assistants hold would lock them all out of the next
+  // release: only by hand, on purpose (delete the file first).
+  if (fs.existsSync(KEY_FILE)) throw new Error(`${path.basename(KEY_FILE)} is there already (${KEY_FILE}); not overwritten. Every installed assistant trusts that key.`)
   const k = generateKeys()
+  fs.writeFileSync(KEY_FILE, k.publicKey, { flag: 'wx' })
   fs.writeFileSync(out, k.privateKey, { mode: 0o600, flag: 'wx' })
-  fs.writeFileSync(KEY_FILE, k.publicKey)
   process.stdout.write(`Public key written to ${KEY_FILE} (commit it).\nPrivate key written to ${out} only.\n`)
 }
 
