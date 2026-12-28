@@ -17,19 +17,20 @@ const P = getPaths()
 for (const d of [P.home, P.logs, P.media, P.tmp]) ensurePrivateDir(d)
 const cfg0 = ensureConfig(P.config)
 
-const logger = pino({ level: cfg0.logLevel || 'info' }, pino.destination({ dest: P.log, sync: false, mkdir: true }))
-
-// One service per gateway folder.
+// One service per gateway folder. Checked before the logger exists and exited outside any
+// try: the logger's exit hook can throw, and a swallowed exit left a second service running.
 function alive(pid) { try { process.kill(pid, 0); return true } catch { return false } }
-if (fs.existsSync(P.service)) {
-  try {
-    const old = JSON.parse(fs.readFileSync(P.service, 'utf8'))
-    if (old.pid && old.pid !== process.pid && alive(old.pid)) {
-      console.error(`The gateway is already running (pid ${old.pid}).`)
-      process.exit(0)
-    }
-  } catch {}
+let running = null
+try {
+  const old = JSON.parse(fs.readFileSync(P.service, 'utf8'))
+  if (old.pid && old.pid !== process.pid && alive(old.pid)) running = old.pid
+} catch {}
+if (running) {
+  console.error(`The gateway is already running (pid ${running}).`)
+  process.exit(0)
 }
+
+const logger = pino({ level: cfg0.logLevel || 'info' }, pino.destination({ dest: P.log, sync: false, mkdir: true }))
 
 let cached = cfg0
 let cachedAt = 0

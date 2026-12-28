@@ -151,3 +151,24 @@ test('"wa-gateway stop" and then "start" at once give a new running service, 20 
     }
   } finally { cli('stop') }
 })
+
+test('with a service running, a second "node src/service.js" ends within a few seconds and the first keeps answering', async () => {
+  const home = tmpHome()
+  const env = { ...process.env, WA_GATEWAY_HOME: home, WA_GATEWAY_APP_DIR: ROOT }
+  try {
+    const r = spawnSync(process.execPath, [CLI, 'start'], { env, encoding: 'utf8', timeout: 60000 })
+    assert.equal(r.status, 0, r.stderr)
+    const first = JSON.parse(r.stdout).pid
+    const t0 = Date.now()
+    const second = spawnSync(process.execPath, [path.join(ROOT, 'src', 'service.js')], { env, encoding: 'utf8', timeout: 20000 })
+    const took = Date.now() - t0
+    assert.equal(second.error, undefined, `the second service did not end: ${second.error}`)
+    assert.equal(second.status, 0, second.stderr)
+    assert.match(second.stderr, /already running/)
+    assert.ok(took < 5000, `it took ${took} ms`)
+    const st = spawnSync(process.execPath, [CLI, 'status'], { env, encoding: 'utf8', timeout: 30000 })
+    assert.equal(st.status, 0, st.stderr)
+    assert.equal(serviceJson(home).pid, first, 'the first service is still the one in service.json')
+    assert.equal(spawnSync(process.execPath, [CLI, 'start'], { env, encoding: 'utf8', timeout: 30000 }).stdout.includes(`"pid": ${first}`), true, 'the first service still answers')
+  } finally { spawnSync(process.execPath, [CLI, 'stop'], { env }) }
+})
