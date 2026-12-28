@@ -149,20 +149,45 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
+        old:
+          - { version: 0.1.0, ref: b9cd3a9d57ef32d43e45a301af3ea0ae48048730 }
+          - { version: 0.2.0, ref: 627fcff8c664844f294afca9446c852b83422762 }
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: the old version (0.1.0, b9cd3a9)
+      - name: the old version (${{ matrix.old.version }})
         shell: pwsh
         run: |
-          git fetch --no-tags --depth 1 origin b9cd3a9d57ef32d43e45a301af3ea0ae48048730
-          git worktree add --detach (Join-Path $env:RUNNER_TEMP 'old') b9cd3a9d57ef32d43e45a301af3ea0ae48048730
+          git fetch --no-tags --depth 1 origin ${{ matrix.old.ref }}
+          git worktree add --detach (Join-Path $env:RUNNER_TEMP 'old') ${{ matrix.old.ref }}
       - name: update round under ${{ matrix.shell }}
         shell: pwsh
-        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/update-round.ps1 -Shell ${{ matrix.shell }} -OldSrc (Join-Path $env:RUNNER_TEMP 'old') -NewSrc $PWD.Path -NoUserPath
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/update-round.ps1 -Shell ${{ matrix.shell }} -OldSrc (Join-Path $env:RUNNER_TEMP 'old') -OldVersion ${{ matrix.old.version }} -NewSrc $PWD.Path -NoUserPath
+  # The same update on Mac and Linux (install.sh), with the old service running.
+  update-sh:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        old:
+          - { version: 0.1.0, ref: b9cd3a9d57ef32d43e45a301af3ea0ae48048730 }
+          - { version: 0.2.0, ref: 627fcff8c664844f294afca9446c852b83422762 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: update from ${{ matrix.old.version }} with its service running
+        timeout-minutes: 8
+        run: |
+          git fetch --no-tags --depth 1 origin ${{ matrix.old.ref }}
+          git worktree add --detach "$RUNNER_TEMP/old" ${{ matrix.old.ref }}
+          sh plugins/whatsapp-gateway/server/test/update-round.sh "$RUNNER_TEMP/old" ${{ matrix.old.version }} "$PWD"
   # The line a student's Codex really runs on Windows: irm <URL> | iex, with no WA_GATEWAY_SRC,
   # so the installer clones ~/.whatsapp-gateway/src and on the next run git-pulls it. The script
   # comes over HTTP from a local server, the clone from a local bare repo of this commit, and the
@@ -179,3 +204,19 @@ jobs:
       - name: irm | iex under Windows PowerShell 5.1, clone then pull
         shell: pwsh
         run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/irm-round.ps1 -Shell powershell -NewSrc $PWD.Path
+
+  windows-start:
+    timeout-minutes: 10
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm ci
+        working-directory: plugins/whatsapp-gateway/server
+        run: npm ci
+      - name: a failing start, and stop then start at once 20 times
+        timeout-minutes: 6
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/start-rounds.ps1 -Server (Resolve-Path plugins/whatsapp-gateway/server).Path
