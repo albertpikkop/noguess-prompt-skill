@@ -10,6 +10,7 @@ import { codexHome } from '../../lib/install.js'
 import { loadUpdate, saveUpdate } from './store.js'
 import { maxVersion } from './semver.js'
 import { SAY } from './words.js'
+import { copyTree } from '../../lib/copy-tree.js'
 
 // A release that fails twice for reasons that may not be its own (power cut, no connection) is skipped.
 const TRIES_BEFORE_REFUSING = 2
@@ -36,7 +37,7 @@ function copySkill(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true })
   const old = removeOwned(to, path.dirname(to))
   if (old.reason) return false // a folder the owner made: left alone, as the installer does
-  fs.cpSync(from, to, { recursive: true })
+  copyTree(from, to)
   markOwned(to)
   return true
 }
@@ -88,7 +89,7 @@ export async function install({ U, staged, from, to, before, ops, waits, forced 
   try {
     if (before.assistant) await ops.stopAssistant()
     fs.rmSync(U.prevSkill, { recursive: true, force: true })
-    if (fs.existsSync(path.join(skillDir(), 'SKILL.md'))) fs.cpSync(skillDir(), U.prevSkill, { recursive: true })
+    if (fs.existsSync(path.join(skillDir(), 'SKILL.md'))) copyTree(skillDir(), U.prevSkill)
     await rename(U.launcher, U.prev, ops.sleep, ops.renameSync)
     cut('between-renames')
     await rename(path.join(staged, 'server'), U.launcher, ops.sleep, ops.renameSync)

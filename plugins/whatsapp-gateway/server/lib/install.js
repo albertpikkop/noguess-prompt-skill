@@ -8,6 +8,7 @@ import { paths as getPaths, ensurePrivateDir } from './paths.js'
 import { SERVER_ROOT } from './runtime.js'
 import { makeOwnedDir, markOwned, removeOwned } from './owned.js'
 import { upsertTable } from './toml-edit.js'
+import { copyTree } from './copy-tree.js'
 
 export const MCP_NAME = 'whatsapp-gateway'
 
@@ -27,7 +28,7 @@ export function installLauncher() {
     makeOwnedDir(tmp)
     for (const item of LAUNCH_ITEMS) {
       const src = path.join(SERVER_ROOT, item)
-      if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, item), { recursive: true })
+      if (fs.existsSync(src)) copyTree(src, path.join(tmp, item))
     }
     const old = removeOwned(dest, root)
     if (old.reason) {
@@ -117,7 +118,7 @@ export function installCodexSkill() {
   fs.mkdirSync(skills, { recursive: true })
   const old = removeOwned(dest, skills)
   if (old.reason) return { ok: false, how: `skipped the skill: ${old.reason}` }
-  fs.cpSync(src, dest, { recursive: true })
+  copyTree(src, dest)
   markOwned(dest)
   return { ok: true, how: dest }
 }

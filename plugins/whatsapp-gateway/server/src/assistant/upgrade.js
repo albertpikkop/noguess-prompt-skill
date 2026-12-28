@@ -9,6 +9,7 @@ import { writePrivateFile, ensurePrivateDir } from '../../lib/paths.js'
 import { readJson } from './home.js'
 import { redact } from './redact.js'
 import { findOldStarts, switchOffStarts, restoreStarts } from './old-starts.js'
+import { copyTree } from '../../lib/copy-tree.js'
 
 // The gateway's own folders; anything else with files in it may be the owner's own agent.
 export const GATEWAY_FOLDERS = new Set(['app', 'auth', 'bin', 'launcher', 'logs', 'media', 'src', 'tmp', 'assistant'])
@@ -120,7 +121,7 @@ export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs
   const plan = agents.map(a => {
     const backup = path.join(backupRoot(home), `${a.name}-${stamp(now)}`)
     ensurePrivateDir(path.dirname(backup)) // the copy holds the old agent's notes: owner only
-    fs.cpSync(a.dir, backup, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
+    copyTree(a.dir, backup, { errorOnExist: true })
     return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir), starts: starts(a.dir) }
   })
   // A move already in place keeps its way back: what it stopped and switched off then.

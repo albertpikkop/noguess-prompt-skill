@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { paths as getPaths, ensurePrivateDir } from './paths.js'
 import { makeOwnedDir, removeOwned } from './owned.js'
+import { copyTree } from './copy-tree.js'
 
 export const SERVER_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const COPY = ['package.json', 'package-lock.json', 'src', 'lib', 'bin']
@@ -81,7 +82,7 @@ export async function ensureApp({ log = s => process.stderr.write(s) } = {}) {
     makeOwnedDir(tmp)
     for (const item of COPY) {
       const src = path.join(SERVER_ROOT, item)
-      if (fs.existsSync(src)) fs.cpSync(src, path.join(tmp, item), { recursive: true })
+      if (fs.existsSync(src)) copyTree(src, path.join(tmp, item))
     }
     log(`Installing the WhatsApp gateway's packages into ${dir} (first run only, about a minute)...\n`)
     const lock = fs.existsSync(path.join(tmp, 'package-lock.json'))
