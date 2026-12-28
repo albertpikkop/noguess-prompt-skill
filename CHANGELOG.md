@@ -36,6 +36,16 @@ no new QR, `store.db`, `media/`), and never switches sending on or off. `status`
 the service `version`, and `sending.dailyLimit` ("none" or the number) next to the numeric
 `dailyCap`. CI runs an update over such a home on Linux, macOS and Windows.
 
+Windows, as a student's Codex runs it. `config.json` with a BOM (Notepad, Windows PowerShell
+5.1) is read and migrated; before, the service did not start. Both `install.ps1` files run git
+and node through one helper that never turns their progress on stderr into a stopping error in
+Windows PowerShell 5.1 with output redirected, and judge them by exit code. A failed
+`git pull --ff-only` stops with a plain message before anything is installed, and local edits
+are kept (`install.sh` too). A user with no Path variable of their own no longer crashes the
+installer. When the migration lifts a stored 40, the install says so in one line, the kit
+installers included. CI runs an update over a running 0.1.0 install, with a BOM config and no
+user Path, under Windows PowerShell 5.1 and PowerShell 7 with output redirected.
+
 Unchanged for chats with other people: sending is off until the owner switches it on, the
 owner names the chat, one send at a time, the random pause and typing, `allowedChats`, no bulk
 or cold messages, and the ban-risk notice. SKILL.md, README, the notice, the tool descriptions

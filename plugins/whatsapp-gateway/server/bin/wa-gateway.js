@@ -5,7 +5,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
 import { paths as getPaths, ensurePrivateDir } from '../lib/paths.js'
-import { ensureConfig, saveConfig, loadConfig } from '../lib/config.js'
+import { ensureConfig, saveConfig, loadConfig, CAP_MOVED_NOTE } from '../lib/config.js'
 import * as runtime from '../lib/runtime.js'
 
 const [major] = process.versions.node.split('.').map(Number)
@@ -113,7 +113,8 @@ async function install() {
   const lazy = !!flag('lazy')
   // Writes config.json once, or moves an older one forward (the old default cap of 40 becomes none).
   ensurePrivateDir(P.home)
-  try { ensureConfig(P.config) } catch (e) { console.error(`Note: ${e.message}. Fix or remove it; the install goes on.`) }
+  // On stderr, so the kit installers (which hide this command's stdout) still show it.
+  try { ensureConfig(P.config, { onCapMoved: () => console.error(CAP_MOVED_NOTE) }) } catch (e) { console.error(`Note: ${e.message}. Fix or remove it; the install goes on.`) }
   if (!lazy) await runtime.ensureApp()
   const l = inst.installLauncher()
   const done = { launcher: l.launcher, command: l.command }

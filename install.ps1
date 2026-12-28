@@ -12,6 +12,20 @@ $CodexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.c
 $Dest = Join-Path $CodexHome 'skills'
 $Base = if ($env:GT_KIT_GIT_BASE) { $env:GT_KIT_GIT_BASE } else { 'https://github.com/albertpikkop' }  # GT_KIT_GIT_BASE: for tests only
 $Mark = '.growtricity-kit'
+# Run a program; return its exit code and every output line (stdout and stderr) as text.
+# Windows PowerShell 5.1 turns a program's stderr into errors when stderr is redirected (as Codex
+# runs it), and 'Stop' would end the script on git's or node's progress lines; so stderr is
+# never treated as an error here, and only the exit code says whether it worked.
+function Invoke-Native([string]$Exe, [string[]]$Argv) {
+  $eap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $lines = @(& $Exe @Argv 2>&1 | ForEach-Object {
+      if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" }
+    })
+    return @{ Code = $LASTEXITCODE; Lines = $lines }
+  } finally { $ErrorActionPreference = $eap }
+}
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Write-Host 'Git is missing. Install Git for Windows from https://git-scm.com, then run this line again.'
   exit 1
@@ -22,7 +36,7 @@ function Remove-KitFolder([string]$Path) {
   foreach ($c in Get-ChildItem -LiteralPath $Path -Force) {
     if ($c.Attributes -band [IO.FileAttributes]::ReparsePoint) {
       if ($c.PSIsContainer) {
-        cmd /c rmdir "$($c.FullName)"
+        [void](Invoke-Native 'cmd' @('/c', 'rmdir', $c.FullName))
         if (Test-Path -LiteralPath $c.FullName) { throw "Could not remove the link $($c.FullName)" }
       } else { [IO.File]::Delete($c.FullName) }
     } elseif ($c.PSIsContainer) {
@@ -40,8 +54,8 @@ $Skipped = @()
 try {
   Write-Host 'Downloading the video and Meta skills...'
   foreach ($r in 'remotion-ffmpeg-video-skill', 'meta-growth-system-skill') {
-    git clone -q --depth 1 "$Base/$r" (Join-Path $Tmp $r)
-    if ($LASTEXITCODE -ne 0) { throw "git clone of $r failed" }
+    $g = Invoke-Native 'git' @('clone', '-q', '--depth', '1', "$Base/$r", (Join-Path $Tmp $r))
+    if ($g.Code -ne 0) { $g.Lines | ForEach-Object { Write-Host $_ }; throw "git clone of $r failed" }
   }
   # Class 2 needs the Raw to Reel recipe (remotion-ffmpeg-video-skill c4b68e7 or later).
   foreach ($f in 'references/raw-to-reel.md', 'template/raw-to-reel/README.md') {
@@ -103,9 +117,16 @@ try {
   # The WhatsApp gateway's tools come from its MCP server: register it with Codex. Needs Node.js
   # 20+; its packages download on first use, and sending stays off until the owner switches it on.
   $Node = Get-Command node -ErrorAction SilentlyContinue
-  if ($Node -and [int]((& node -p "process.versions.node.split('.')[0]") | Out-String).Trim() -ge 20) {
-    & node (Join-Path $Kit 'plugins/whatsapp-gateway/server/bin/wa-gateway.js') install --codex --lazy --no-skill | Out-Null
-    if ($LASTEXITCODE -eq 0) { Write-Host "  registered the WhatsApp gateway's tools for Codex" }
+  $NodeMajor = 0
+  if ($Node) {
+    $v = Invoke-Native 'node' @('-p', "process.versions.node.split('.')[0]")
+    if ($v.Code -eq 0) { [void][int]::TryParse((($v.Lines | Where-Object { $_ -match '^\d+$' } | Select-Object -First 1) -as [string]), [ref]$NodeMajor) }
+  }
+  if ($NodeMajor -ge 20) {
+    $wa = Invoke-Native 'node' @((Join-Path $Kit 'plugins/whatsapp-gateway/server/bin/wa-gateway.js'), 'install', '--codex', '--lazy', '--no-skill')
+    # Only the lines meant for the owner (for example the old daily limit being lifted), not the JSON.
+    $wa.Lines | Where-Object { $_ -match '^(Daily limit|Note):' } | ForEach-Object { Write-Host "  WhatsApp gateway: $_" }
+    if ($wa.Code -eq 0) { Write-Host "  registered the WhatsApp gateway's tools for Codex" }
     else { Write-Host '  WhatsApp gateway: could not register its tools with Codex (see plugins/whatsapp-gateway/README.md).' }
   } else {
     Write-Host '  WhatsApp gateway: its tools need Node.js 20 or newer (nodejs.org). Install it, then run this line again.'

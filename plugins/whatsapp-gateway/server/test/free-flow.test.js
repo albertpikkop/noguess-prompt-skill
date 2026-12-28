@@ -208,6 +208,26 @@ test('migration: a new install writes the new defaults, already marked', () => {
   assert.equal(read(file).configVersion, CONFIG_VERSION)
 })
 
+test('migration: a config.json with a BOM (Notepad, Windows PowerShell 5.1) is read, migrated and keeps every key', () => {
+  const body = JSON.stringify({ sending: { enabled: true, dailyCap: 40, allowedChats: ['+15550100001'] }, logLevel: 'warn', mine: 1 })
+  const file = writeCfg('\uFEFF' + body)
+  const cfg = ensureConfig(file)
+  assert.equal(cfg.sending.dailyCap, 0)
+  assert.equal(cfg.sending.enabled, true)
+  assert.deepEqual(read(file), { sending: { enabled: true, dailyCap: 0, allowedChats: ['+15550100001'] }, logLevel: 'warn', mine: 1, configVersion: CONFIG_VERSION })
+  // loadConfig (what the running service uses every second) reads a BOM file too
+  const plain = writeCfg('\uFEFF' + JSON.stringify({ configVersion: 2, sending: { dailyCap: 7 } }))
+  assert.equal(loadConfig(plain).sending.dailyCap, 7)
+})
+
+test('migrateConfig reports when it moved the old 40, and only then', async () => {
+  const { migrateConfig } = await import('../lib/config.js')
+  assert.deepEqual(migrateConfig(writeCfg({ sending: { dailyCap: 40 } })), { changed: true, capMoved: true })
+  assert.deepEqual(migrateConfig(writeCfg({ sending: { dailyCap: 25 } })), { changed: true, capMoved: false })
+  assert.deepEqual(migrateConfig(writeCfg({ configVersion: 2, sending: { dailyCap: 40 } })), { changed: false, capMoved: false })
+  assert.deepEqual(migrateConfig(path.join(tmpHome(), 'config.json')), { changed: false, capMoved: false })
+})
+
 test('migration: unreadable JSON is refused as before and the file is left exactly as it was', () => {
   const bad = '{ "sending": { "dailyCap": 40, } '
   const file = writeCfg(bad)
@@ -236,6 +256,10 @@ test('an existing install with the old 40 is moved to no cap by the install comm
   const r = spawnSync(process.execPath, [cli, 'install', '--lazy'], { env, encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(read(file), { sending: { enabled: true, dailyCap: 0, allowedChats: ['+15550100002'] }, logLevel: 'warn', configVersion: CONFIG_VERSION })
+  assert.match(r.stderr, /^Daily limit: .*40.*none/m, 'one line says the old 40 was changed')
+  assert.equal((r.stderr.match(/Daily limit:/g) || []).length, 1)
+  const again = spawnSync(process.execPath, [cli, 'install', '--lazy'], { env, encoding: 'utf8' })
+  assert.doesNotMatch(again.stderr, /Daily limit:/, 'said once, not on every install')
   const st = spawnSync(process.execPath, [cli, 'sending', 'status'], { env, encoding: 'utf8' })
   assert.match(st.stdout, /"dailyCap": 0/)
   assert.match(st.stdout, /"dailyLimit": "none"/)
@@ -322,4 +346,27 @@ test('the update keeps sending exactly as the owner left it, on or off', () => {
   const missing = writeCfg({ sending: { dailyCap: 40 } })
   assert.equal(ensureConfig(missing).sending.enabled, false)
   assert.equal('enabled' in read(missing).sending, false, 'the switch is not written for the owner')
+})
+
+test('the real service starts from a config.json with a BOM and an old 40, and reports no limit', async () => {
+  const { spawn } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const { request } = await import('../lib/runtime.js')
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const home = tmpHome()
+  const file = path.join(home, 'config.json')
+  fs.writeFileSync(file, '\uFEFF' + JSON.stringify({ sending: { enabled: false, dailyCap: 40 }, logLevel: 'warn', mine: 'kept' }))
+  const child = spawn(process.execPath, [path.join(root, 'src', 'service.js')], { env: { ...process.env, WA_GATEWAY_HOME: home }, stdio: 'ignore' })
+  const svc = path.join(home, 'service.json')
+  try {
+    for (let i = 0; i < 100 && !fs.existsSync(svc); i++) await new Promise(r => setTimeout(r, 100))
+    const info = JSON.parse(fs.readFileSync(svc, 'utf8'))
+    const st = await request(info, 'POST', '/rpc', { method: 'status' })
+    assert.equal(st.body.result.sending.dailyLimit, 'none')
+    assert.equal(st.body.result.sending.enabled, false)
+    assert.deepEqual(read(file), { sending: { enabled: false, dailyCap: 0 }, logLevel: 'warn', mine: 'kept', configVersion: CONFIG_VERSION })
+    await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
+  } finally {
+    await new Promise(r => { child.on('exit', r); setTimeout(() => { child.kill(); r() }, 3000) })
+  }
 })

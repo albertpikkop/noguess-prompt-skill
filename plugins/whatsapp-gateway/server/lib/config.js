@@ -41,7 +41,8 @@ function merge(base, over) {
 
 function readRaw(file) {
   if (!fs.existsSync(file)) return undefined
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch (e) {
+  // Notepad and Windows PowerShell 5.1 (Set-Content -Encoding UTF8) start the file with a BOM.
+  try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch (e) {
     throw new Error(`config.json is not valid JSON (${file}): ${e.message}`)
   }
 }
@@ -62,30 +63,34 @@ const isPlainObject = v => typeof v === 'object' && v !== null && !Array.isArray
 export function migrate(raw) {
   if (!isPlainObject(raw) || Number(raw.configVersion) >= CONFIG_VERSION) return null
   const out = { ...raw, configVersion: CONFIG_VERSION }
-  if (isPlainObject(raw.sending) && raw.sending.dailyCap === OLD_DEFAULT_CAP) {
-    out.sending = { ...raw.sending, dailyCap: 0 }
-  }
+  if (capToMove(raw)) out.sending = { ...raw.sending, dailyCap: 0 }
   return out
 }
 
+const capToMove = raw => isPlainObject(raw.sending) && raw.sending.dailyCap === OLD_DEFAULT_CAP
+
 // Move an existing config.json forward once; a missing file is left missing. Throws on
 // unreadable JSON (the file is not touched). A failed write leaves the old file whole.
+// Returns what happened, so the installer can say so in one line.
 export function migrateConfig(file = paths().config) {
+  const none = { changed: false, capMoved: false }
   const raw = readRaw(file)
-  if (raw === undefined) return false
+  if (raw === undefined) return none
   const moved = migrate(raw)
-  if (!moved) return false
+  if (!moved) return none
   try { saveConfig(moved, file) } catch (e) {
     process.stderr.write(`config.json not updated (${e.message}); will try again next start.\n`)
-    return false
+    return none
   }
-  return true
+  return { changed: true, capMoved: capToMove(raw) }
 }
+
+export const CAP_MOVED_NOTE = 'Daily limit: config.json had the old default of 40 sends a day; it is now none (no limit). Sending is still on or off as you left it.'
 
 // Write the defaults once, so the owner has a file to read and edit, and move an older file
 // forward once (on install, MCP start and service start). Unreadable JSON is refused, untouched.
-export function ensureConfig(file = paths().config) {
+export function ensureConfig(file = paths().config, { onCapMoved } = {}) {
   if (!fs.existsSync(file)) saveConfig(structuredClone(DEFAULTS), file)
-  else migrateConfig(file)
+  else if (migrateConfig(file).capMoved) onCapMoved?.()
   return loadConfig(file)
 }

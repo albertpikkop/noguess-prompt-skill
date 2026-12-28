@@ -99,6 +99,17 @@ jobs:
           if ((Get-Content -Raw "$HOME\.codex\config.toml") -notmatch 'mcp_servers\.whatsapp-gateway') { throw 'no codex entry' }
           if (-not (Test-Path "$HOME\.codex\skills\whatsapp-gateway\SKILL.md")) { throw 'no skill' }
           & "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd" stop
+      - name: install.ps1 again under Windows PowerShell 5.1, stdout and stderr redirected (as Codex runs it)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:WA_GATEWAY_SRC = $PWD.Path
+          $out = Join-Path $env:RUNNER_TEMP 'ps51-out.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'ps51-err.txt'
+          $p = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'plugins\whatsapp-gateway\install.ps1') -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Get-Content $out, $err
+          if ($p.ExitCode -ne 0) { throw "install.ps1 under 5.1 exited $($p.ExitCode)" }
+          if ((Get-Content -Raw $out) -notmatch 'Done\.') { throw 'install.ps1 under 5.1 stopped before the end' }
       - name: update over an old install with the owner's own agent folder (install.ps1)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -125,3 +136,25 @@ jobs:
           $ver = (Get-Content -Raw 'plugins/whatsapp-gateway/server/package.json' | ConvertFrom-Json).version
           if ($out -notmatch ('"version": "' + $ver + '"')) { throw "the service is not on $ver" }
           & "$w\bin\wa-gateway.cmd" stop
+  # The update a Windows student's Codex runs: the old 0.1.0 gateway installed and its service
+  # still running, the owner's own agent folder and a config.json with a BOM and the old cap of
+  # 40, no user Path variable, then the new install.ps1 in each shell with output redirected.
+  windows-update:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the old version (0.1.0, b9cd3a9)
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth 1 origin b9cd3a9d57ef32d43e45a301af3ea0ae48048730
+          git worktree add --detach (Join-Path $env:RUNNER_TEMP 'old') b9cd3a9d57ef32d43e45a301af3ea0ae48048730
+      - name: update round under ${{ matrix.shell }}
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/update-round.ps1 -Shell ${{ matrix.shell }} -OldSrc (Join-Path $env:RUNNER_TEMP 'old') -NewSrc $PWD.Path -NoUserPath
