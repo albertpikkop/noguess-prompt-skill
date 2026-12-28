@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// wa-assistant: the owner's own WhatsApp assistant, in their own chat ("Message yourself").
+// Codex names it and switches it on; everything else runs by itself. No dependencies.
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import * as runtime from '../lib/runtime.js'
+import { assistantPaths, ensureFolders, loadSettings, updateSettings, makeLog } from '../src/assistant/home.js'
+import { ensureRunning, stopDaemon, running, DAEMON } from '../src/assistant/control.js'
+import { installAutostart, removeAutostart } from '../src/assistant/autostart.js'
+import { buildParts } from '../src/assistant/wire.js'
+import { runChecks, formatChecks } from '../src/assistant/check.js'
+import { setupVoice } from '../src/assistant/voice-files.js'
+import { launchFor } from '../src/assistant/codex.js'
+import { prepareUpgrade, describePlan, applyUpgrade, undoUpgrade, findOwnAgents } from '../src/assistant/upgrade.js'
+import { loadState, saveState } from '../src/assistant/state.js'
+
+const [major] = process.versions.node.split('.').map(Number)
+if (major < 20) { console.error(`Node.js 20 or newer is needed (this is ${process.version}).`); process.exit(1) }
+
+const args = process.argv.slice(2)
+const cmd = args[0] || 'help'
+const flag = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : undefined }
+const P = assistantPaths()
+const SELF = fileURLToPath(import.meta.url)
+const rpc = (m, p) => runtime.rpc(m, p, { log: () => {} })
+
+const TRY = 'In WhatsApp, open your own chat ("Message yourself") and write: hello. To test every part, write: check yourself.'
+
+async function on() {
+  ensureFolders(P)
+  const change = { enabled: true }
+  const name = flag('name')
+  if (name && name !== true) change.name = String(name).trim().slice(0, 40)
+  const codexPath = flag('codex')
+  if (codexPath && codexPath !== true) {
+    if (!fs.existsSync(codexPath) || !launchFor(codexPath)) { console.error(`Not switched on: ${codexPath} is not a Codex program on this computer.`); process.exit(1) }
+    change.codexPath = codexPath
+  }
+  await stopDaemon(P)
+  const settings = updateSettings(change, P)
+  const state = loadState(P, Date.now())
+  if (state.paused) saveState(P, { ...state, paused: null, startedAt: Date.now() })
+  const parts = buildParts({ P, settings })
+  const auto = installAutostart({ script: SELF })
+  const r = await ensureRunning(P)
+  console.log(`The WhatsApp assistant "${settings.name}" is on (pid ${r.pid}). It starts by itself when you log in (${auto}).`)
+  console.log(`Its memory is a plain file you can read: ${parts.memory.P.memory}`)
+  if (!parts.voice.ready().ok) console.log('Voice notes: the speech model downloads in the background now (about 550 MB, once). "wa-assistant check" shows when it is ready.')
+  const own = findOwnAgents(P.gatewayHome)
+  if (own.length) console.log(`Note: another assistant folder is here (${own.map(o => o.name).join(', ')}). If it still answers, run "wa-assistant upgrade" so only one answers.`)
+  console.log(TRY)
+}
+
+async function off() {
+  updateSettings({ enabled: false }, P)
+  const stopped = await stopDaemon(P)
+  removeAutostart()
+  console.log(`The WhatsApp assistant is off${stopped ? '' : ' (it was not running)'}. Your memory, sheets and settings stay. "wa-assistant on" switches it on again.`)
+}
+
+async function status() {
+  const s = loadSettings(P)
+  const r = running(P)
+  console.log(JSON.stringify({ name: s.name, enabled: s.enabled, running: !!r, pid: r?.pid || null, since: r?.startedAt || null, status: r?.status || null, folder: P.dir }, null, 2))
+}
+
+async function check() {
+  const settings = loadSettings(P)
+  const parts = buildParts({ P, settings, onSettings: c => updateSettings(c, P) })
+  const results = await runChecks({ P, settings, rpc, parts, quick: !!flag('quick') })
+  console.log(formatChecks(results))
+  if (results.some(r => !r.ok)) process.exitCode = 1
+}
+
+async function voice() {
+  if (args[1] !== 'setup') return console.error('Use: wa-assistant voice setup')
+  ensureFolders(P)
+  const log = makeLog(P)
+  try {
+    const said = await setupVoice({ P, settings: loadSettings(P), onProgress: (got, all) => console.log(`downloading ${Math.round(got / 1e6)} of ${Math.round(all / 1e6)} MB`) })
+    said.forEach(l => console.log(l))
+    console.log('Voice notes are ready.')
+    log('voice-setup', { ok: true })
+  } catch (e) {
+    log('voice-setup', { ok: false, err: e.message })
+    console.error(`Voice notes are not set up: ${e.message}`)
+    process.exitCode = 1
+  }
+}
+
+async function sheet() {
+  ensureFolders(P)
+  const parts = buildParts({ P, settings: loadSettings(P) })
+  const url = args[1] === 'add' ? args[2] : null
+  if (url) {
+    try {
+      const sh = await parts.sheets.connect(url)
+      parts.memory.setSheets(parts.sheets.list())
+      console.log(`Connected "${sh.name}": ${sh.tabs.map(t => `${t.name} (${t.headers.filter(Boolean).join(' | ')})`).join('; ')}`)
+    } catch (e) { console.error(`Not connected: ${e.message}`); process.exitCode = 1 }
+    return
+  }
+  const { file } = parts.sheets.script()
+  console.log([
+    'Connect a Google Sheet (two minutes, once per sheet; free, no API key):',
+    '1. Open the sheet in the browser. Row 1 must hold the column names.',
+    '2. Extensions > Apps Script. Delete what is there and paste everything from this file:',
+    `   ${file}`,
+    '3. Save. Deploy > New deployment > type: Web app. Execute as: Me. Who has access: Anyone. Deploy.',
+    '4. Allow access when Google asks (your own account). Copy the Web app URL.',
+    '5. Send that URL in your own WhatsApp chat, or run: wa-assistant sheet add <URL>',
+    'The script can only add a row to that one sheet and read it back. Anyone without this computer\'s secret (inside the script) is refused.',
+  ].join('\n'))
+}
+
+async function upgrade() {
+  ensureFolders(P)
+  if (!flag('yes')) {
+    const plan = prepareUpgrade({ P })
+    return console.log(describePlan(plan))
+  }
+  const parts = buildParts({ P, settings: loadSettings(P) })
+  const r = applyUpgrade({ P, memory: parts.memory })
+  console.log(`Carried over into ${parts.memory.P.memory}. Stopped: ${r.stopped.length ? r.stopped.map(p => `pid ${p.pid}`).join(', ') : 'nothing was running'}.`)
+  if (r.name && !flag('name')) args.push('--name', r.name)
+  await on()
+  console.log('Way back: "wa-assistant back".')
+}
+
+async function back() {
+  await off()
+  const r = undoUpgrade({ P })
+  console.log(r.started.length ? `Started the old assistant again: ${r.started.join(' | ')}` : 'There was no old assistant to start again (it was not running when you upgraded).')
+  if (r.backups.length) console.log(`The copies stay at: ${r.backups.join(', ')}`)
+}
+
+const HELP = `wa-assistant: your own assistant in your WhatsApp chat ("Message yourself").
+
+  wa-assistant on [--name "Name"] [--codex <path>]   switch it on (starts now and at every login)
+  wa-assistant off                                    switch it off (memory and settings stay)
+  wa-assistant check [--quick]                        test every part, in plain words
+  wa-assistant status                                 running? since when?
+  wa-assistant voice setup                            download what voice notes need (once)
+  wa-assistant sheet [add <URL>]                      connect a Google Sheet
+  wa-assistant upgrade [--yes]                        move from an assistant built by hand (copies it first)
+  wa-assistant back                                   undo the upgrade
+  wa-assistant start | stop | run | ensure            the background assistant
+
+Folder: ${P.dir}`
+
+async function main() {
+  switch (cmd) {
+    case 'on': return on()
+    case 'off': return off()
+    case 'status': return status()
+    case 'check': return check()
+    case 'voice': return voice()
+    case 'sheet': return sheet()
+    case 'upgrade': return upgrade()
+    case 'back': return back()
+    case 'start': { const r = await ensureRunning(P); return console.log(`Running (pid ${r.pid}).`) }
+    case 'stop': return console.log((await stopDaemon(P)) ? 'Stopped.' : 'Not running.')
+    case 'ensure': { if (loadSettings(P).enabled) await ensureRunning(P); return }
+    case 'run': { const child = spawn(process.execPath, [DAEMON], { stdio: 'inherit' }); child.on('exit', c => process.exit(c ?? 0)); return }
+    default: console.log(HELP)
+  }
+}
+
+main().catch(e => { console.error(e.message); process.exit(1) })

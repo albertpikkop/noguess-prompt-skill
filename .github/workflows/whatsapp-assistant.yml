@@ -1,0 +1,31 @@
+# whatsapp-assistant on Windows the way a student's Codex drives it: Windows PowerShell 5.1 (and
+# PowerShell 7), every command read through a pipe, a home folder with a space, a fake codex
+# installed as npm installs it. The unit tests (mocked WhatsApp) run in whatsapp-gateway.yml.
+name: whatsapp-assistant
+on:
+  pull_request:
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+      - '.github/workflows/whatsapp-assistant.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+permissions:
+  contents: read
+jobs:
+  windows-assistant:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: assistant round under ${{ matrix.shell }}
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/assistant-round.ps1 -Shell ${{ matrix.shell }} -Src $PWD.Path

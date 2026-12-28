@@ -18,8 +18,6 @@ export const VOICE_FILES = Object.freeze({
   },
   // whisper.cpp's own Windows build (CPU), from its GitHub releases.
   whisperWindows: { file: 'whisper-bin-x64.zip', url: 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip', size: 9168428, sha256: 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b' },
-  piperWindows: null,
-  piperVoice: { file: 'hi_IN-voice.onnx' },
 })
 
 export const DEFAULT_MODEL = 'large-v3-turbo-q5_0'

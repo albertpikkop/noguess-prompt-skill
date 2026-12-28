@@ -13,6 +13,11 @@ function clean(text) {
     .replace(/[.,!?।॥"'`]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
+const CHECK = new Set(['check yourself', 'check', 'self check', 'selfcheck', 'test yourself', 'khud ko check karo', 'apne aap ko check karo', 'apna check karo', 'check karo', 'जाँच करो', 'खुद को चेक करो', 'ਆਪਣੇ ਆਪ ਨੂੰ ਚੈੱਕ ਕਰੋ', 'ਚੈੱਕ ਕਰੋ'])
+const FIX = new Set(['fix yourself', 'repair yourself', 'fix', 'khud ko theek karo', 'apne aap ko theek karo', 'theek karo', 'thik karo', 'खुद को ठीक करो', 'ठीक करो', 'ਆਪਣੇ ਆਪ ਨੂੰ ਠੀਕ ਕਰੋ', 'ਠੀਕ ਕਰੋ'])
+
+export const isCheck = text => CHECK.has(clean(text))
+export const isFix = text => FIX.has(clean(text))
 export const isYes = text => YES.has(clean(text))
 export const isNo = text => NO.has(clean(text))
 

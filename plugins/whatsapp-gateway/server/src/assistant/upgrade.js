@@ -1,0 +1,138 @@
+// Moving a student from an assistant their own Codex built inside ~/.whatsapp-gateway/<name> to
+// this one: copy that folder first, carry over its name, sheets and rules, show the owner, stop
+// the old one only after the owner's yes so only one answers, and keep a way back.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync, spawn } from 'node:child_process'
+import { writePrivateFile } from '../../lib/paths.js'
+import { readJson } from './home.js'
+import { redact } from './redact.js'
+
+// The gateway's own folders; anything else with files in it may be the owner's own agent.
+export const GATEWAY_FOLDERS = new Set(['app', 'auth', 'bin', 'launcher', 'logs', 'media', 'src', 'tmp', 'assistant'])
+const TEXT = new Set(['.json', '.md', '.txt', '.js', '.mjs', '.cjs', '.py', '.yaml', '.yml', '.toml', '.ini', '.ts'])
+const SECRET = /(^\.env|secret|token|credential|auth|key)/i
+const SHEET = /https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})[^\s"'<>)]*/g
+const NAME_KEYS = /"(?:assistantName|assistant_name|botName|bot_name|agentName|agent_name|name)"\s*:\s*"([^"]{2,40})"/
+const TAB_KEYS = /"(?:tab|tabName|tab_name|sheetName|sheet_name|worksheet)"\s*:\s*"([^"]{1,60})"/g
+
+export function backupRoot(home = os.homedir()) { return path.join(home, '.whatsapp-gateway-backups') }
+
+export function findOwnAgents(gatewayHome) {
+  let names = []
+  try { names = fs.readdirSync(gatewayHome, { withFileTypes: true }) } catch { return [] }
+  return names
+    .filter(d => d.isDirectory() && !d.name.startsWith('.') && !GATEWAY_FOLDERS.has(d.name) && !/^auth\./.test(d.name) && !/\.tmp-/.test(d.name))
+    .map(d => ({ name: d.name, dir: path.join(gatewayHome, d.name) }))
+    .filter(a => { try { return fs.readdirSync(a.dir).length > 0 } catch { return false } })
+}
+
+function textFiles(dir, out = [], depth = 0) {
+  if (depth > 4 || out.length > 300) return out
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isSymbolicLink() || e.name === 'node_modules' || e.name.startsWith('.git')) continue
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) textFiles(p, out, depth + 1)
+    else if (TEXT.has(path.extname(e.name).toLowerCase()) && !SECRET.test(e.name) && fs.statSync(p).size < 512 * 1024) out.push(p)
+  }
+  return out
+}
+
+// What the old assistant knew: its name, the sheets it wrote to (link and tab), and its rules.
+// ID numbers are hidden; secrets files are not read.
+export function scanAgent(dir) {
+  const found = { name: null, sheets: new Map(), rules: [] }
+  for (const f of textFiles(dir)) {
+    const text = fs.readFileSync(f, 'utf8')
+    if (!found.name && f.endsWith('.json')) found.name = text.match(NAME_KEYS)?.[1] || null
+    const tabs = [...text.matchAll(TAB_KEYS)].map(m => m[1])
+    for (const m of text.matchAll(SHEET)) {
+      const s = found.sheets.get(m[1]) || { link: m[0], tabs: new Set() }
+      tabs.forEach(t => s.tabs.add(t))
+      found.sheets.set(m[1], s)
+    }
+    if (/rule|memory|instruction|prompt|agents?\.md|notes?/i.test(path.basename(f)) && /\.(md|txt)$/i.test(f)) {
+      for (const line of text.split(/\r?\n/)) {
+        const m = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.{6,200})$/)
+        if (m && found.rules.length < 40) found.rules.push(redact(m[1].trim()))
+      }
+    }
+  }
+  return { name: found.name, sheets: [...found.sheets.values()].map(s => ({ link: s.link, tabs: [...s.tabs] })), rules: [...new Set(found.rules)] }
+}
+
+// Processes whose command line names the old folder (that is how a Codex-built agent runs).
+export function processesUsing(dir, { platform = process.platform, run = spawnSync } = {}) {
+  let rows = []
+  if (platform === 'win32') {
+    const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 30000 })
+    try { rows = [].concat(JSON.parse(r.stdout || '[]')).map(p => ({ pid: p.ProcessId, command: p.CommandLine || '' })) } catch {}
+  } else {
+    const r = run('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', timeout: 30000 })
+    rows = String(r.stdout || '').split('\n').map(l => l.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: Number(m[1]), command: m[2] }))
+  }
+  const needle = platform === 'win32' ? dir.toLowerCase() : dir
+  return rows.filter(p => p.pid !== process.pid && (platform === 'win32' ? p.command.toLowerCase() : p.command).includes(needle))
+}
+
+const stamp = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-').slice(0, 19)
+
+// Step 1, safe to run any time: copy each old assistant folder and write what was found.
+export function prepareUpgrade({ P, home = os.homedir(), now = new Date(), procs = processesUsing }) {
+  const agents = findOwnAgents(P.gatewayHome)
+  const plan = agents.map(a => {
+    const backup = path.join(backupRoot(home), `${a.name}-${stamp(now)}`)
+    fs.mkdirSync(path.dirname(backup), { recursive: true })
+    fs.cpSync(a.dir, backup, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
+    return { ...a, backup, found: scanAgent(a.dir), processes: procs(a.dir) }
+  })
+  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ at: now.toISOString(), plan }, null, 2) + '\n')
+  return plan
+}
+
+export function describePlan(plan) {
+  if (!plan.length) return 'No other assistant folder was found in the WhatsApp gateway folder. Nothing to upgrade.'
+  const lines = []
+  for (const a of plan) {
+    lines.push(`Old assistant "${a.name}" (${a.dir})`, `  Copied first to: ${a.backup}`)
+    lines.push(`  Name: ${a.found.name || '(none found)'}`)
+    lines.push(`  Sheets: ${a.found.sheets.length ? a.found.sheets.map(s => `${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}`).join('; ') : '(none found)'}`)
+    lines.push(`  Rules: ${a.found.rules.length ? '' : '(none found)'}`, ...a.found.rules.map(r => `    - ${r}`))
+    lines.push(`  Running now: ${a.processes.length ? a.processes.map(p => `pid ${p.pid}`).join(', ') : 'no'}`)
+  }
+  lines.push('', 'Nothing was changed in the old folder. To switch: "wa-assistant upgrade --yes" stops the old one (if running), carries these over and switches this assistant on. "wa-assistant back" undoes it.')
+  return lines.join('\n')
+}
+
+// Step 2, after the owner's yes: carry over, stop the old one, remember how to start it again.
+export function applyUpgrade({ P, memory, kill = pid => process.kill(pid) }) {
+  const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
+  if (!saved?.plan?.length) throw new Error('Run "wa-assistant upgrade" first: it copies the old assistant and shows what it found.')
+  let name = null
+  const stopped = []
+  for (const a of saved.plan) {
+    name = name || a.found.name
+    memory.remember(a.found.rules.map(text => ({ kind: 'rule', text })))
+    memory.remember(a.found.sheets.map(s => ({ kind: 'other', text: `The old assistant "${a.name}" wrote to ${s.link}${s.tabs.length ? ` (tabs: ${s.tabs.join(', ')})` : ''}. Connect it to write rows: ask Codex "connect my sheet to my WhatsApp assistant".` })))
+    for (const p of a.processes) { try { kill(p.pid); stopped.push({ ...p, dir: a.dir }) } catch {} }
+  }
+  writePrivateFile(path.join(P.dir, 'upgrade.json'), JSON.stringify({ ...saved, applied: new Date().toISOString(), stopped }, null, 2) + '\n')
+  return { name, stopped }
+}
+
+// The way back: this assistant off (done by the caller), the old one started again as it ran.
+export function undoUpgrade({ P, platform = process.platform }) {
+  const saved = readJson(path.join(P.dir, 'upgrade.json'), null)
+  const started = []
+  for (const p of saved?.stopped || []) {
+    if (platform === 'win32') {
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath cmd.exe -ArgumentList @("/c", $env:WA_OLD_CMD) -WindowStyle Hidden'], { env: { ...process.env, WA_OLD_CMD: p.command }, windowsHide: true, timeout: 30000 })
+      if (r.status === 0) started.push(p.command)
+    } else {
+      spawn('/bin/sh', ['-c', p.command], { detached: true, stdio: 'ignore', cwd: p.dir }).unref()
+      started.push(p.command)
+    }
+  }
+  return { started, backups: (saved?.plan || []).map(a => a.backup) }
+}

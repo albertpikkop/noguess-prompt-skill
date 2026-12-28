@@ -1,10 +1,47 @@
 // Voice notes in and spoken answers out, on this computer only. In: ffmpeg turns the voice note
-// into 16 kHz WAV, whisper.cpp (whisper-cli) writes what it heard. Out: Piper (Windows, Linux),
-// the Mac's own voices, or Windows' own voices. No paid service, nothing leaves the computer.
+// into 16 kHz WAV, whisper.cpp (whisper-cli) writes what it heard. Out: the computer's own voices
+// (Windows, Mac). No paid service, nothing leaves the computer.
 import fs from 'node:fs'
 import path from 'node:path'
 import { runProgram } from './codex.js'
 import { VOICE_FILES, DEFAULT_MODEL } from './voice-files.js'
+
+// Windows' own voices through Windows.Media.SpeechSynthesis (it sees the Hindi voices Windows
+// installs with the Hindi speech pack, which the older System.Speech does not), with
+// System.Speech as the fallback. Prefers Hindi (hi-IN), then English (India), then the default.
+// Prints the voice's name.
+export const WINDOWS_TTS = [
+  "$ErrorActionPreference = 'Stop'",
+  '$text = [IO.File]::ReadAllText($env:WA_TTS_IN, [Text.Encoding]::UTF8)',
+  'try {',
+  '  Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+  '  $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]',
+  '  $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]',
+  "  $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
+  '  function Wait-Op($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $null = $task.Wait(-1); $task.Result }',
+  '  $all = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices',
+  "  $v = @($all | Where-Object { $_.Language -like 'hi-*' }) + @($all | Where-Object { $_.Language -eq 'en-IN' }) | Select-Object -First 1",
+  '  $s = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer',
+  '  if ($v) { $s.Voice = $v }',
+  '  $stream = Wait-Op ($s.SynthesizeTextToStreamAsync($text)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])',
+  '  $size = [uint32]$stream.Size',
+  '  $reader = New-Object Windows.Storage.Streams.DataReader($stream.GetInputStreamAt(0))',
+  '  $null = Wait-Op ($reader.LoadAsync($size)) ([uint32])',
+  '  $bytes = New-Object byte[] $size',
+  '  $reader.ReadBytes($bytes)',
+  '  [IO.File]::WriteAllBytes($env:WA_TTS_OUT, $bytes)',
+  '  [Console]::Out.Write($s.Voice.DisplayName + \' (\' + $s.Voice.Language + \')\')',
+  '} catch {',
+  '  Add-Type -AssemblyName System.Speech',
+  '  $s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+  "  $h = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'hi-*' } | Select-Object -First 1",
+  '  if ($h) { $s.SelectVoice($h.VoiceInfo.Name) }',
+  '  $s.SetOutputToWaveFile($env:WA_TTS_OUT)',
+  '  $s.Speak($text)',
+  '  [Console]::Out.Write($s.Voice.Name + \' (\' + $s.Voice.Culture.Name + \')\')',
+  '  $s.Dispose()',
+  '}',
+].join('\n')
 
 export const LANGS = new Set(['hi', 'pa', 'en'])
 
@@ -79,33 +116,35 @@ export class Voice {
     } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   }
 
-  // Which voice speaks the answer, or null when none is set up.
+  // Which voice speaks the answer: the computer's own voices (no download, no licence question).
   ttsEngine() {
-    const want = this.settings.voice?.tts
-    const piper = path.join(this.P.voice, 'piper', this.platform === 'win32' ? 'piper\\piper.exe' : 'piper/piper')
-    const piperVoice = path.join(this.P.voice, 'piper-voices', VOICE_FILES.piperVoice.file)
-    if ((want === 'piper' || !want) && this.exists(piper) && this.exists(piperVoice)) return { kind: 'piper', bin: piper, voice: piperVoice }
-    if ((want === 'say' || !want) && this.platform === 'darwin') return { kind: 'say' }
-    if ((want === 'sapi' || !want) && this.platform === 'win32') return { kind: 'sapi' }
+    if (this.platform === 'darwin') return { kind: 'say' }
+    if (this.platform === 'win32') return { kind: 'windows' }
     return null
   }
 
-  // A WAV file of the answer spoken. The gateway turns it into a voice note.
+  // A WAV (Mac: AIFF) file of the answer spoken, and the voice used. The gateway turns it into a
+  // voice note.
   async speak(text) {
     const e = this.ttsEngine()
-    if (!e) throw new Error('no voice is set up for spoken answers')
+    if (!e) throw new Error('no voice is set up for spoken answers on this computer')
     fs.mkdirSync(this.P.turns, { recursive: true })
-    const out = path.join(this.P.turns, `reply-${Date.now()}.${e.kind === 'say' ? 'aiff' : 'wav'}`)
+    const base = path.join(this.P.turns, `reply-${Date.now()}`)
+    const out = `${base}.${e.kind === 'say' ? 'aiff' : 'wav'}`
     const clean = String(text).replace(/[*_~`]/g, '').slice(0, 1500)
     let r
-    if (e.kind === 'piper') r = await this.run(e.bin, ['--model', e.voice, '--output_file', out], { input: clean, timeoutMs: 120000 })
-    else if (e.kind === 'say') r = await this.run('say', ['-v', this.settings.voice?.sayVoice || 'Lekha', '-o', out, clean], { timeoutMs: 120000 })
-    else {
-      const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-      const script = "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'hi-*' } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; $s.SetOutputToWaveFile($env:WA_TTS_OUT); $s.Speak([Console]::In.ReadToEnd()); $s.Dispose()"
-      r = await this.run(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { input: clean, timeoutMs: 120000, env: { ...process.env, WA_TTS_OUT: out } })
+    if (e.kind === 'say') {
+      r = await this.run('say', ['-v', this.settings.voice?.sayVoice || 'Lekha', '-o', out, clean], { timeoutMs: 120000 })
+    } else {
+      // The text goes through a UTF-8 file: Windows PowerShell 5.1 would garble Hindi on stdin.
+      const input = `${base}.txt`
+      fs.writeFileSync(input, clean, 'utf8')
+      try {
+        const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        r = await this.run(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', WINDOWS_TTS], { timeoutMs: 120000, env: { ...process.env, WA_TTS_IN: input, WA_TTS_OUT: out } })
+      } finally { fs.rmSync(input, { force: true }) }
     }
     if (r.code !== 0 || !fs.existsSync(out)) throw new Error(`the voice could not speak (${(r.stderr || '').trim().split('\n').at(-1) || `exit ${r.code}`})`)
-    return { file: out, engine: e.kind }
+    return { file: out, engine: e.kind, voice: (r.stdout || '').trim() || null }
   }
 }

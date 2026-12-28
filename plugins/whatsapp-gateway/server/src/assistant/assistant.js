@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { loadState, saveState, ownerMessages, readyBatch, foreignAnswers, inflightAnswered, tsOf } from './state.js'
 import { prepareItems, ownerSpoke } from './items.js'
 import { checkSheetWrite } from './sheet-check.js'
-import { LINES, isYes, isNo, sheetAsk, sendAsk, failed } from './words.js'
+import { LINES, isYes, isNo, isCheck, isFix, sheetAsk, sendAsk, failed } from './words.js'
 import { redact } from './redact.js'
 import { SCRIPT_URL } from './sheets.js'
 
@@ -16,8 +16,8 @@ const PENDING_MS = 30 * 60 * 1000
 const FIRST_LOOK_FLOOR_MS = 10 * 60 * 1000
 
 export class Assistant {
-  constructor({ rpc, brain, sheets, voice, P, settings, memory, now = Date.now, log = () => {} }) {
-    Object.assign(this, { rpc, brain, sheets, voice, P, settings, memory, now, log })
+  constructor({ rpc, brain, sheets, voice, P, settings, memory, now = Date.now, log = () => {}, commands = {} }) {
+    Object.assign(this, { rpc, brain, sheets, voice, P, settings, memory, now, log, commands })
     this.state = loadState(P, now())
     this.pending = null // kept in memory only: it may hold an ID number until the owner's yes
     this.info = { waiting: null, lastAnswerAt: null, lastError: null }
@@ -127,6 +127,10 @@ export class Assistant {
 
   // The answer text for a batch, after any confirmed action ran.
   async answer(batch, fetched) {
+    // "check yourself" and "fix yourself" work from the chat, without Codex or a terminal.
+    const only = batch.length === 1 && !batch[0].media ? batch[0].text || '' : ''
+    if (only && isCheck(only) && this.commands.check) { await this.notice(0); return { text: await this.commands.check(), kinds: ['check'] } }
+    if (only && isFix(only) && this.commands.fix) { await this.notice(0); return { text: await this.commands.fix(), kinds: ['fix'] } }
     const url = batch.map(m => m.text || '').join(' ').match(SCRIPT_URL)?.[0]
     if (url && this.sheets?.connect) return { text: await this.connectSheet(url), kinds: ['sheet-connect'] }
     const pending = this.takePending()

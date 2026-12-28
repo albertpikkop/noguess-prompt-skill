@@ -45,7 +45,8 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   // Flags this Codex did not know; they are left out from then on.
   codexDroppedFlags: [],
   codexTimeoutMs: 180000,
-  voice: { model: '', whisperPath: '', threads: 4, tts: '' },
+  // autoSetup: download what voice notes need by itself (about 550 MB, once).
+  voice: { model: '', whisperPath: '', threads: 4, autoSetup: true, sayVoice: 'Lekha' },
   // Delete a photo the assistant fetched once the turn is over, when it was an ID card or
   // another person's document. The photo stays in WhatsApp itself.
   deleteDocumentPhotos: true,

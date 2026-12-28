@@ -4,8 +4,10 @@ import fs from 'node:fs'
 import { writePrivateFile } from '../../lib/paths.js'
 import * as runtime from '../../lib/runtime.js'
 import { assistantPaths, ensureFolders, loadSettings, updateSettings, makeLog } from './home.js'
-import { running, codeVersion } from './control.js'
-import { buildAssistant } from './wire.js'
+import { running, codeVersion, startDetached, VOICE_SETUP } from './control.js'
+import { buildAssistant, buildParts } from './wire.js'
+import { runChecks, formatChecks } from './check.js'
+import { repair } from './repair.js'
 
 process.umask(0o077)
 const P = assistantPaths()
@@ -40,8 +42,15 @@ process.on('uncaughtException', e => log('uncaught', { err: e?.message || String
 
 const settings = loadSettings(P)
 const rpc = (m, p) => runtime.rpc(m, p, { timeoutMs: 120000, log: () => {} })
-const a = buildAssistant({ P, settings, rpc, log, onSettings: c => updateSettings(c, P) })
+const onSettings = c => updateSettings(c, P)
+const commands = {
+  check: async () => formatChecks(await runChecks({ P, settings: loadSettings(P), rpc, parts: buildParts({ P, settings: loadSettings(P), onSettings }), fromChat: true })),
+  fix: async () => repair({ P, settings: loadSettings(P), rpc, parts: buildParts({ P, settings: loadSettings(P), onSettings }), onSettings, startVoice: () => startDetached(VOICE_SETUP, `${P.logs}/voice-setup.log`, { cwd: P.dir }) }),
+}
+const a = buildAssistant({ P, settings, rpc, log, onSettings, commands })
 log('daemon-start', { pid: process.pid, version })
+// Voice notes are on by default: fetch what they need in the background when it is missing.
+if (settings.voice.autoSetup && !buildParts({ P, settings, onSettings }).voice.ready().ok) startDetached(VOICE_SETUP, `${P.logs}/voice-setup.log`, { cwd: P.dir })
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let lastWrite = 0

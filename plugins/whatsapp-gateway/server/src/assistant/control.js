@@ -25,19 +25,26 @@ export function running(P = assistantPaths()) {
 
 export function codeVersion() { return appId(SERVER_ROOT) }
 
-export function startDaemon(P = assistantPaths(), { log = () => {} } = {}) {
-  ensureFolders(P)
-  const plan = serviceLaunch({ script: DAEMON, outLog: P.outLog })
+export const VOICE_SETUP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'voice-setup-run.js')
+
+// Start a Node script in the background so that it holds none of this command's handles.
+export function startDetached(script, outLog, { cwd, log = () => {} } = {}) {
+  const plan = serviceLaunch({ script, outLog })
   if (process.platform === 'win32') {
     const j = judgeWindowsStart(spawnSync(plan.command, plan.args, plan.options))
     if (j.started || j.wait) return
-    log(`Could not start the assistant through PowerShell (${j.error}); starting it directly.\n`)
+    log(`Could not start it through PowerShell (${j.error}); starting it directly.\n`)
   }
-  const out = fs.openSync(P.outLog, 'a', 0o600)
+  const out = fs.openSync(outLog, 'a', 0o600)
   try {
-    const child = spawn(process.execPath, [DAEMON], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env }, cwd: P.dir })
+    const child = spawn(process.execPath, [script], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env }, cwd })
     child.unref()
   } finally { fs.closeSync(out) }
+}
+
+export function startDaemon(P = assistantPaths(), { log = () => {} } = {}) {
+  ensureFolders(P)
+  startDetached(DAEMON, P.outLog, { cwd: P.dir, log })
 }
 
 export async function stopDaemon(P = assistantPaths()) {
