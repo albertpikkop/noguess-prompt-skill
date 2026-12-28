@@ -42,9 +42,10 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     auth: folderHash(path.join(s.W, 'auth')),
   })
   const sameOwned = (a, b) => ['rule', 'sheets', 'sending', 'name', 'link'].filter(k => a[k] !== b[k]).concat(sameMap(a.auth, b.auth) ? [] : ['auth'])
-  // Every gateway service and every assistant running for this student (any app folder).
+  // Every gateway service and every assistant running for this student, from any folder of this
+  // run (the install starts the assistant from the code it was installed from).
   const running = () => {
-    const all = commandsNaming(s.W)
+    const all = commandsNaming(runDir)
     return {
       services: all.filter(c => /[\\/]src[\\/]service(-main)?\.js|fake-service\.mjs/i.test(c)),
       assistants: all.filter(c => /[\\/]daemon\.js/i.test(c)),
@@ -53,6 +54,8 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
   const oneOfEach = async () => {
     const r = await waitFor(() => { const x = running(); return x.services.length === 1 && x.assistants.length === 1 ? x : null }, { timeoutMs: 20000, everyMs: 2000 })
     const x = r || running()
+    const where = x.assistants.map(c => (c.toLowerCase().includes(path.join(s.W, 'launcher').toLowerCase()) ? 'launcher' : c.toLowerCase().includes(s.W.toLowerCase()) ? 'gateway folder' : 'install source'))
+    x.where = where.join(', ')
     must(r, `not one service and one assistant: services ${JSON.stringify(x.services.map(c => c.slice(0, 220)))}, assistants ${JSON.stringify(x.assistants.map(c => c.slice(0, 220)))}`)
     return x
   }
@@ -108,11 +111,11 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     const lost = sameOwned(before, after)
     must(!lost.length, `changed by the update: ${lost.join(', ')} (${JSON.stringify(after)})`)
     must(onNew, `the assistant does not run this version's code after the plain sentence (run.json: ${JSON.stringify(readJson(path.join(A, 'run.json')))}, launcher ${launcherVersion()})`)
-    await oneOfEach()
+    const one = await oneOfEach()
     const svcApp = readJson(path.join(s.W, 'service.json'))?.app || ''
     const others = fs.readdirSync(path.join(s.W, 'app')).filter(n => !n.startsWith('.') && path.join(s.W, 'app', n).toLowerCase() !== svcApp.toLowerCase())
     const fromOthers = others.flatMap(n => commandsNaming(path.join(s.W, 'app', n)).map(c => `[${n}] ${c.slice(0, 200)}`))
-    return `launcher ${launcherVersion()}, assistant pid ${onNew.pid} on this version; memory, sheet, sending on and the link kept; still running from an older app folder: ${fromOthers.length ? fromOthers.join(' | ') : 'nothing'}`
+    return `launcher ${launcherVersion()}, assistant pid ${onNew.pid} on this version; one service and one assistant (assistant runs from: ${one.where}); memory, sheet, sending on and the link kept; still running from an older app folder: ${fromOthers.length ? fromOthers.join(' | ') : 'nothing'}`
   }, [G])
 
   await step('one update by itself: the assistant finds the signed release (throwaway key) and installs it with nobody doing anything; everything kept, one line in the chat', async () => {
