@@ -5,6 +5,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDetached } from '../assistant/control.js'
+import { hasAutostart, installAutostart } from '../assistant/autostart.js'
 import { updatePaths, loadUpdate, saveUpdate } from './store.js'
 import { shippedKey } from './release.js'
 import { updateCommand, SAY } from './words.js'
@@ -13,6 +14,8 @@ export const RUN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'run.
 
 export function startUpdates({ P, log = () => {}, say, busy = () => false, U = updatePaths(P.gatewayHome), spawnRun, key = shippedKey, firstMs = 30000, everyMs = 60 * 60 * 1000, noticeMs = 15000, retryMs = 10 * 60 * 1000 }) {
   const spawn = spawnRun || (() => startDetached(RUN, U.outLog, { cwd: P.dir, log: s => log('update-start', { out: String(s).trim() }) }))
+  // A login entry from before the starter existed points into the launcher: point it at the starter.
+  const refreshLogin = () => { try { if (hasAutostart()) installAutostart({}) } catch (e) { log('login-refresh-error', { err: e.message }) } }
   let saying = false
   let quietUntil = 0
   const kick = why => {
@@ -36,7 +39,7 @@ export function startUpdates({ P, log = () => {}, say, busy = () => false, U = u
     } catch (e) { quietUntil = Date.now() + retryMs; log('update-say-error', { err: e.message }) } finally { saying = false }
   }
   const timers = [
-    setTimeout(() => { speak(); kick('start') }, firstMs),
+    setTimeout(() => { refreshLogin(); speak(); kick('start') }, firstMs),
     setInterval(() => kick('hourly'), everyMs),
     setInterval(speak, noticeMs),
   ]

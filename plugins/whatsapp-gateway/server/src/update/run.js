@@ -119,7 +119,7 @@ export async function look({ U, ops, env = process.env, fetchImpl, waits, now = 
   return install({ U, staged, from, to: rel.version, before, ops, waits, forced, interruptAt })
 }
 
-export async function runUpdate({ home = gatewayHome(), forced = false, env = process.env, ops, fetchImpl, waits, key } = {}) {
+export async function runUpdate({ home = gatewayHome(), forced = false, recoverOnly = false, env = process.env, ops, fetchImpl, waits, key } = {}) {
   const U = updatePaths(home)
   const log = updateLog(U)
   const o = ops || realOps({ home, log })
@@ -129,6 +129,7 @@ export async function runUpdate({ home = gatewayHome(), forced = false, env = pr
   try {
     const rec = await recover({ U, ops: o, waits })
     if (rec) return rec
+    if (recoverOnly) return { result: 'nothing-to-undo' }
     const st = loadUpdate(U)
     const asked = forced || (st.requested && Date.now() - Date.parse(st.requested) < REQUEST_MS)
     if (st.requested) saveUpdate(U, { requested: null })
@@ -142,6 +143,6 @@ export async function runUpdate({ home = gatewayHome(), forced = false, env = pr
 const isMain = () => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false } }
 if (process.argv[1] && isMain()) {
   process.umask(0o077)
-  const r = await runUpdate({ forced: process.argv.includes('--now') })
+  const r = await runUpdate({ forced: process.argv.includes('--now'), recoverOnly: process.argv.includes('--recover') })
   process.stdout.write(JSON.stringify(r) + '\n')
 }

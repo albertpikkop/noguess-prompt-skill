@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process'
 import { pluginCopy, makeRelease, releaseFiles, serveReleases, newKeys } from './update-helpers.js'
 import { appId } from '../lib/runtime.js'
 import { processesUsing } from '../src/assistant/upgrade.js'
+import { autostartFile } from '../src/assistant/autostart.js'
 
 const t0 = Date.now()
 const say = m => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s ${m}`)
@@ -165,6 +166,22 @@ try {
   r = await runNow()
   ok(r.result === 'updated' && launcherVersion() === '9.3.0', `then 9.3.0 installs (${JSON.stringify(r)})`)
   await waitFor('9.3.0 assistant', () => assistantOn('9.3.0'), 60000)
+
+  // 6. The computer goes off between the two renames: no launcher folder at all. The login entry
+  //    runs the starter outside it, which puts the old launcher back and undoes the update.
+  const entry = fs.readFileSync(autostartFile({ platform: process.platform, env, home }), 'utf8')
+  ok(/wa-login\.mjs/.test(entry), 'the login entry runs the starter outside the launcher')
+  serve(release('9.4.0'))
+  r = await node([path.join(L, 'src', 'update', 'run.js'), '--now'], { WA_GATEWAY_UPDATE_TEST_CUT: 'between-renames' })
+  ok(r.status === 99 && !fs.existsSync(L), 'cut between the two renames: no launcher folder')
+  for (const p of services()) { try { process.kill(p.pid, 'SIGKILL') } catch {} }
+  const ar2 = json('assistant/run.json'); if (ar2?.pid) { try { process.kill(ar2.pid, 'SIGKILL') } catch {} }
+  await sleep(2000)
+  r = await node([path.join(W, 'bin', 'wa-login.mjs'), 'ensure'], {}, 600000)
+  ok(r.status === 0 && fs.existsSync(L), `login start put the launcher back (${(r.stdout + r.stderr).slice(-300)})`)
+  await waitFor('9.3.0 service after the cut between renames', () => healthyOn('9.3.0'), 120000)
+  await waitFor('9.3.0 assistant after the cut between renames', () => assistantOn('9.3.0'), 120000)
+  ok(state().journal === null && services().length === 1, 'update undone, exactly one service')
   ok(unchanged(), 'owner files unchanged at the end')
   say('update round passed')
 } finally {

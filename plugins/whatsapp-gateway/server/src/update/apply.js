@@ -17,9 +17,9 @@ const TRIES_BEFORE_REFUSING = 2
 export const skillDir = () => path.join(codexHome(), 'skills', 'whatsapp-gateway')
 
 // Windows can hold a folder for a moment (a virus scan); try a rename again for up to thirty seconds.
-async function rename(from, to, sleep) {
+async function rename(from, to, sleep, mv = fs.renameSync) {
   for (let i = 0; ; i++) {
-    try { return fs.renameSync(from, to) } catch (e) {
+    try { return mv(from, to) } catch (e) {
       if (i >= 150 || !['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'].includes(e.code)) throw e
       await sleep(200)
     }
@@ -89,9 +89,9 @@ export async function install({ U, staged, from, to, before, ops, waits, forced 
     if (before.assistant) await ops.stopAssistant()
     fs.rmSync(U.prevSkill, { recursive: true, force: true })
     if (fs.existsSync(path.join(skillDir(), 'SKILL.md'))) fs.cpSync(skillDir(), U.prevSkill, { recursive: true })
-    await rename(U.launcher, U.prev, ops.sleep)
+    await rename(U.launcher, U.prev, ops.sleep, ops.renameSync)
     cut('between-renames')
-    await rename(path.join(staged, 'server'), U.launcher, ops.sleep)
+    await rename(path.join(staged, 'server'), U.launcher, ops.sleep, ops.renameSync)
     markOwned(U.launcher)
     saveUpdate(U, s => ({ journal: { ...s.journal, phase: 'swapped' } }))
     copySkill(path.join(staged, 'skills', 'whatsapp-gateway'), skillDir())
@@ -141,8 +141,12 @@ export async function rollback({ U, ops, waits, reason, transient }) {
   if (before.assistant) await ops.stopAssistant()
   if (fs.existsSync(U.prev)) {
     try {
-      if (fs.existsSync(U.launcher)) { drop(U.bad, U.dir); await rename(U.launcher, U.bad, ops.sleep) }
-      await rename(U.prev, U.launcher, ops.sleep)
+      if (fs.existsSync(U.launcher)) { drop(U.bad, U.dir); await rename(U.launcher, U.bad, ops.sleep, ops.renameSync) }
+      try { await rename(U.prev, U.launcher, ops.sleep, ops.renameSync) } catch (e) {
+        // Never no launcher at all: the new one goes back in its place until the next try.
+        if (!fs.existsSync(U.launcher) && fs.existsSync(U.bad)) await rename(U.bad, U.launcher, ops.sleep, ops.renameSync)
+        throw e
+      }
       if (fs.existsSync(path.join(U.prevSkill, 'SKILL.md'))) copySkill(U.prevSkill, skillDir())
     } catch (e) {
       // The journal stays: the next start tries again. The assistant is started on what is there.

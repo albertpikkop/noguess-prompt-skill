@@ -37,10 +37,13 @@ assistant does it, in this folder's code.
 - In the chat: one line after an update ("I updated myself to version …"), and once, the first
   time, how to stop it. **stop updates**, **start updates**, **update yourself**.
 
-Not covered: a cut in the instant between the two renames of the launcher folder leaves it in
-`.update/launcher.prev`; then the next login cannot start the assistant, and the one install line
-puts it right. A release whose assistant cannot even start, cut during its check (a minute or
-two), stays until that install line too.
+The login entry runs a small starter outside the launcher folder (`<gateway folder>/bin/wa-login.mjs`,
+Node's own modules only). When the launcher folder is missing or broken (a power cut between the
+two renames, or a rename Windows refused), it puts the kept copy back first, undoes a half-done
+update, then starts the assistant as before. A rollback whose second rename fails puts the new
+folder back rather than leaving none.
+
+The starter runs the undo itself, so this works even for a release whose assistant cannot start.
 
 ## Making a release (repo owner)
 
