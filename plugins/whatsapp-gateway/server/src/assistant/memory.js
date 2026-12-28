@@ -13,9 +13,12 @@ export const SECTIONS = Object.freeze({
   rule: 'Rules',
   correction: 'Corrections',
   other: 'Other notes',
+  // Written only by the nightly lessons (src/learn), never by a turn's "remember".
+  howto: 'How I do jobs you ask often',
+  word: 'Words I hear in voice notes',
 })
 
-const ORDER = ['business', 'sheets', 'row_format', 'name', 'rule', 'correction', 'other']
+const ORDER = ['business', 'sheets', 'row_format', 'name', 'rule', 'correction', 'other', 'howto', 'word']
 
 function template(name) {
   const lines = [
