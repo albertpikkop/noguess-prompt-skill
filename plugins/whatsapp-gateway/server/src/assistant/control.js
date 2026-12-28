@@ -28,8 +28,11 @@ export function fresh(r, now = Date.now()) {
 }
 
 // The running assistant's own record (pid, version, heartbeat, status), or null.
+// A run.json that cannot be read (cut off by a power cut) counts as absent: the running assistant
+// rewrites it within seconds, and a start is never blocked by it.
 export function running(P = assistantPaths(), now = Date.now()) {
-  const r = readJson(P.run, null)
+  let r = null
+  try { r = readJson(P.run, null) } catch {}
   return r && alive(r.pid) && fresh(r, now) ? r : null
 }
 

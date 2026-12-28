@@ -1,8 +1,7 @@
 // state.json: where the assistant has read up to, which messages it answered, which messages in
 // the self-chat it sent itself, and the batch it was working on. Saved after every step, so a
 // restart neither answers a message twice nor loses one.
-import { writePrivateFile } from '../../lib/paths.js'
-import { readJson } from './home.js'
+import { readRecord, writeRecord } from './home.js'
 import { LINES } from './words.js'
 
 const KEEP_IDS = 300
@@ -12,13 +11,13 @@ export function emptyState(now) {
 }
 
 export function loadState(P, now) {
-  const s = readJson(P.state, null)
+  const s = readRecord(P.state, null)
   return s && typeof s === 'object' ? { ...emptyState(now), ...s } : emptyState(now)
 }
 
 export function saveState(P, state) {
   const trimmed = { ...state, handled: state.handled.slice(-KEEP_IDS), ours: state.ours.slice(-KEEP_IDS) }
-  writePrivateFile(P.state, JSON.stringify(trimmed, null, 2) + '\n')
+  writeRecord(P.state, JSON.stringify(trimmed, null, 2) + '\n')
   return trimmed
 }
 

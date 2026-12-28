@@ -66,13 +66,48 @@ export function readJson(file, fallback) {
   }
 }
 
+// A record the assistant writes itself (settings.json, state.json). Only text that is not JSON
+// counts as damage (a cut-off write, a bad hand edit): that file is kept aside as
+// <name>.damaged-<time>, said on stderr, and the copy of the last save (<name>.bak) is put back.
+// Any other read error (Windows gives EPERM for a moment while a file is replaced, a virus scan
+// can too) is tried again and then thrown as before; it never moves a file. With no good copy at
+// all, it is thrown too: never a silent fall back to the defaults (which mean "switched off").
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+export function readRecord(file, fallback, { read = f => fs.readFileSync(f, 'utf8') } = {}) {
+  let text
+  for (let i = 0; ; i++) {
+    try { text = read(file); break } catch (e) {
+      if (e.code === 'ENOENT') return fallback
+      if (i >= 5) throw new Error(`${path.basename(file)} could not be read (${file}): ${e.message}`)
+      pause(50)
+    }
+  }
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')) } catch (e) {
+    let good = null, value
+    try { good = read(`${file}.bak`); value = JSON.parse(good.replace(/^\uFEFF/, '')) } catch { good = null }
+    if (good === null) throw new Error(`${path.basename(file)} is not valid JSON (${file}): ${e.message}`)
+    const aside = `${file}.damaged-${new Date().toISOString().replace(/[:.]/g, '-')}`
+    try { fs.renameSync(file, aside) } catch {}
+    writePrivateFile(file, good)
+    process.stderr.write(`${path.basename(file)} could not be read; kept as ${aside}, the copy of the last save is back in its place.\n`)
+    return value
+  }
+}
+
+// Write a record, then the same text as <name>.bak: a copy of the last save, from the first save on.
+export function writeRecord(file, data) {
+  writePrivateFile(file, data)
+  try { writePrivateFile(`${file}.bak`, data) } catch {}
+}
+
 export function loadSettings(P = assistantPaths()) {
-  return merge(structuredClone(SETTINGS_DEFAULTS), readJson(P.settings, {}))
+  return merge(structuredClone(SETTINGS_DEFAULTS), readRecord(P.settings, {}) || {})
 }
 
 export function saveSettings(settings, P = assistantPaths()) {
   ensurePrivateDir(P.dir)
-  writePrivateFile(P.settings, JSON.stringify(settings, null, 2) + '\n')
+  writeRecord(P.settings, JSON.stringify(settings, null, 2) + '\n')
   return settings
 }
 

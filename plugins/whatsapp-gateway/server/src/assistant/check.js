@@ -8,7 +8,7 @@ import { loginStatus, runProgram } from './codex.js'
 import { running } from './control.js'
 import { hasAutostart } from './autostart.js'
 import { loadState } from './state.js'
-import { findOwnAgents } from './upgrade.js'
+import { findOwnAgents, movedAgentDirs } from './upgrade.js'
 
 export const VOICE_CHECK_CLIP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets', 'voice-check.ogg')
 const VOICE_CHECK_WORDS = ['नमस्ते', 'तीन', 'ऑर्डर', 'आर्डर', 'namaste', 'order', 'teen']
@@ -103,7 +103,9 @@ function runningParts(P, settings, { fromChat }) {
   const out = []
   const state = loadState(P, Date.now())
   if (state.paused) out.push(bad('One assistant', state.paused.why, 'Stop the other assistant, then ask Codex to run: wa-assistant on'))
-  const own = findOwnAgents(P.gatewayHome)
+  // A folder whose assistant was moved here (and not moved back) stays, but is not a second one.
+  const moved = movedAgentDirs(P)
+  const own = findOwnAgents(P.gatewayHome).filter(o => !moved.has(o.dir))
   if (own.length) out.push(bad('One assistant', `Another assistant folder is here: ${own.map(o => o.name).join(', ')}. If it still answers, two would answer you.`, 'Ask Codex: "upgrade my WhatsApp assistant" (it copies the old one first, and there is a way back).'))
   if (fromChat) return out
   if (!settings.enabled) out.push(bad('Switched on', 'The assistant is switched off.', 'Ask Codex: "switch on my WhatsApp assistant".'))
