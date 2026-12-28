@@ -138,3 +138,15 @@ export function mapDiff(a, b) {
   const changed = keys.filter(k => k in a && k in b && a[k] !== b[k])
   return `extra ${JSON.stringify(only(a, b))}, missing ${JSON.stringify(only(b, a))}, changed ${JSON.stringify(changed)}`
 }
+
+// The processes whose command line names `dir`, with that command line (for a failure report).
+export function commandsNaming(dir) {
+  if (WIN) {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
+    let rows = []
+    try { rows = [].concat(JSON.parse(r.stdout || '[]')) } catch {}
+    return rows.filter(p => String(p.CommandLine || '').toLowerCase().includes(dir.toLowerCase()) && !/Get-CimInstance/.test(p.CommandLine)).map(p => `${p.ProcessId} ${p.CommandLine}`)
+  }
+  const r = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
+  return String(r.stdout).split('\n').filter(l => l.includes(dir) && !l.includes(' ps ')).map(l => l.trim())
+}

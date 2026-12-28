@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { waitFor, sleep, killHard, alive, folderHash, sameMap, startBackground, processesNaming } from './lib.mjs'
+import { waitFor, sleep, killHard, alive, folderHash, sameMap, startBackground, processesNaming, commandsNaming } from './lib.mjs'
 import { login, SERVER, SHEET_IDS } from './student.mjs'
 import { keyedCopy, writeReleases } from './keyed-copy.mjs'
 
@@ -94,16 +94,22 @@ export async function currentStudentSteps({ step, must, s, ask, status, runDir, 
     const lost = sameOwned(before, after)
     must(!lost.length, `changed by the update: ${lost.join(', ')} (${JSON.stringify(after)})`)
     must(onNew, `the assistant does not run this version's code after the plain sentence (run.json: ${JSON.stringify(readJson(path.join(A, 'run.json')))}, launcher ${launcherVersion()})`)
-    return `launcher ${launcherVersion()}, assistant pid ${onNew.pid} on this version; memory, sheet, sending on and the link kept`
+    const svcApp = readJson(path.join(s.W, 'service.json'))?.app || ''
+    const others = fs.readdirSync(path.join(s.W, 'app')).filter(n => !n.startsWith('.') && path.join(s.W, 'app', n).toLowerCase() !== svcApp.toLowerCase())
+    const fromOthers = others.flatMap(n => commandsNaming(path.join(s.W, 'app', n)).map(c => `[${n}] ${c.slice(0, 200)}`))
+    return `launcher ${launcherVersion()}, assistant pid ${onNew.pid} on this version; memory, sheet, sending on and the link kept; still running from an older app folder: ${fromOthers.length ? fromOthers.join(' | ') : 'nothing'}`
   }, [G])
 
   await step('one update by itself: the assistant finds the signed release (throwaway key) and installs it with nobody doing anything; everything kept, one line in the chat', async () => {
     must(newVersion && keys, 'precondition: the plain sentence step did not run')
     const statePath = path.join(s.W, '.update', 'state.json')
     const t = Date.now()
-    const last = await waitFor(() => { const st = readJson(statePath); return st?.last?.result ? st.last : null }, { timeoutMs: 15 * 60000, everyMs: 2000 })
-    must(last, `no update was tried within 15 minutes; release server log:\n${tail(path.join(s.logs, 'release-server.log'))}\nupdate log:\n${tail(path.join(s.W, '.update', 'update.log'))}`)
-    must(last.result === 'updated', `the update did not go through: ${JSON.stringify(last)}\nupdate log:\n${tail(path.join(s.W, '.update', 'update.log'))}`)
+    const updateLog = path.join(s.W, '.update', 'update.log')
+    const done = () => { const st = readJson(statePath); if (st?.last?.result) return st.last; return /prepare-failed|download-failed|refused|rolled/.test(tail(updateLog, 20000)) ? { result: 'failed', log: true } : null }
+    const last = await waitFor(done, { timeoutMs: 15 * 60000, everyMs: 2000 })
+    const why = () => `release server log:\n${tail(path.join(s.logs, 'release-server.log'))}\nupdate log:\n${tail(updateLog, 6000)}\nupdate output:\n${tail(path.join(s.W, '.update', 'update.out.log'), 4000)}\nprocesses running from the app folders:\n${commandsNaming(path.join(s.W, 'app')).join('\n')}`
+    must(last, `no update was tried within 15 minutes; ${why()}`)
+    must(last.result === 'updated', `the update did not go through: ${JSON.stringify(last)}\n${why()}`)
     const secs = Math.round((Date.now() - t) / 1000)
     const svc = await waitFor(() => { const x = readJson(path.join(s.W, 'service.json')); return x?.version === newVersion && alive(x.pid) ? x : null }, { timeoutMs: 60000 })
     must(svc, `the service is not on ${newVersion}: ${JSON.stringify(readJson(path.join(s.W, 'service.json')))}`)

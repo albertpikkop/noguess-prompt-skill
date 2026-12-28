@@ -134,15 +134,30 @@ const updateOk = out => ['irm .../install.ps1 | iex', 'wa-gateway restart', 'wa-
 const failedCmds = out => out.filter(o => o.code !== 0).map(o => `${o.cmd} (exit ${o.code}): ${o.said.slice(-500)}`).join('\n')
 
 // ---------------------------------------------------------------------------------------------
+// The version now on main, as the student has it. When it cannot install for this user (main's
+// own copy fault under a Hindi user name on Windows), that is reported as its own step and this
+// version is installed in its place, so the steps after it still test this version.
+let earlier = null
+await step(`the version now on main installs for the user "${USER_NAME}"`, async () => {
+  earlier = s.installedBefore()
+  must(earlier.code === 0, `it did not install (exit ${earlier.code}):\n${earlier.out.slice(-1200)}`)
+  return `installed in ${earlier.secs.toFixed(0)} s`
+}, ALL)
+
 await step(`setup: home with spaces and the user name "${USER_NAME}", the earlier version installed, WhatsApp linked (fake)`, async () => {
-  const r = s.installedBefore()
-  must(r.code === 0, `the earlier version did not install (exit ${r.code}):\n${r.out.slice(-1500)}`)
+  let r = earlier || s.installedBefore()
+  let note = ''
+  if (r.code !== 0) {
+    r = s.install()
+    note = '; the version on main could not install here, so this version was installed in its place'
+  }
+  must(r.code === 0, `the install did not finish (exit ${r.code}):\n${r.out.slice(-1500)}`)
   if (!WIN) { // a trial run elsewhere: no 640 MB download in the background
     fs.mkdirSync(path.join(s.W, 'assistant'), { recursive: true })
     fs.writeFileSync(path.join(s.W, 'assistant', 'settings.json'), JSON.stringify({ voice: { autoSetup: false } }))
   }
   await s.startWhatsApp()
-  return `home ${s.home}; earlier version installed in ${r.secs.toFixed(0)} s; ffmpeg on the student's PATH: ${s.env.REHEARSAL_FFMPEG_ON_PATH}`
+  return `home ${s.home}; installed in ${r.secs.toFixed(0)} s${note}; ffmpeg on the student's PATH: ${s.env.REHEARSAL_FFMPEG_ON_PATH}`
 }, ALL)
 
 await step('old self-made agent runs from its own login start and answers', async () => {
@@ -400,7 +415,8 @@ await step('Codex missing: the owner gets a plain line, and it works again once 
   fs.renameSync(s.codexJs, `${s.codexJs}.away`)
   let a
   try { a = await ask('text (Codex missing)', { text: 'codex kahan hai?' }) } finally { fs.renameSync(`${s.codexJs}.away`, s.codexJs) }
-  must(a.answer?.startsWith('Sorry, I could not answer that'), `answer: ${a.answer}`)
+  must(a.answer && /codex/i.test(a.answer) && /missing|not found|nahi mila|open the codex app/i.test(a.answer), `does not say Codex is missing: ${a.answer}`)
+  must(!/MODULE_NOT_FOUND|exit -?\d|code: '/i.test(a.answer), `a technical line instead of a plain one: ${a.answer}`)
   const b = await ask('text', { text: 'ab theek?' })
   must(b.answer?.includes('ab theek'), `after Codex is back: ${b.answer}`)
   return `owner saw: "${a.answer}"`
