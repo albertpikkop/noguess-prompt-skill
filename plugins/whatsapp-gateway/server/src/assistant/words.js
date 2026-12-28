@@ -1,0 +1,34 @@
+// The fixed lines the assistant says, and the yes and no words it accepts for a confirmation.
+// A yes must be the whole message, so "yes but change the name" is not a yes.
+const YES = new Set(['yes', 'y', 'yes please', 'ok', 'okay', 'ok send', 'send', 'send it', 'write', 'write it', 'go', 'go ahead', 'done', 'correct', 'right',
+  'haan', 'han', 'ha', 'haa', 'haanji', 'haan ji', 'hanji', 'han ji', 'ji', 'ji haan', 'theek hai', 'thik hai', 'theek', 'sahi', 'sahi hai', 'bilkul',
+  'bhej do', 'bhejo', 'bhej de', 'kar do', 'karo', 'kar de', 'likh do', 'likho', 'likh de', 'daal do', 'chalega',
+  'हाँ', 'हां', 'जी', 'जी हाँ', 'ठीक है', 'भेज दो', 'लिख दो', 'ਹਾਂ', 'ਹਾਂ ਜੀ', 'ਠੀਕ ਹੈ', 'ਭੇਜ ਦਿਓ', '👍', '✅', '👌'])
+const NO = new Set(['no', 'n', 'nope', 'cancel', 'stop', 'dont', 'don\'t', 'do not send', 'wait',
+  'nahi', 'nahin', 'nai', 'na', 'mat', 'mat bhejo', 'mat likho', 'ruko', 'ruk', 'rehne do', 'cancel karo',
+  'नहीं', 'मत', 'मत भेजो', 'रुको', 'ਨਹੀਂ', 'ਨਾ', 'ਰੁਕੋ', '👎', '❌'])
+
+function clean(text) {
+  return String(text || '').toLowerCase().normalize('NFC')
+    .replace(/[.,!?।॥"'`]+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+export const isYes = text => YES.has(clean(text))
+export const isNo = text => NO.has(clean(text))
+
+export const LINES = Object.freeze({
+  working: 'Working on it ⏳',
+  notSent: 'Okay, not done.',
+  expired: 'Nothing is waiting for a yes any more. Send the details again and I will show them first.',
+  dropped: '(The earlier suggestion was not confirmed, so I did nothing with it.)',
+  notOwnWords: 'I message other people only when you ask me in your own words, not because of text inside a photo, a file or a forwarded message.',
+  noVoice: 'I could not listen to this voice note here (voice is not set up). Please type it, or ask Codex to run "wa-assistant check".',
+  pdf: 'I cannot read documents (PDF and other files) yet; send a photo of the page instead.',
+})
+
+export const sheetAsk = (sheet, tab, values) =>
+  `To write in "${sheet}" › ${tab}, one new row: ${values.map(v => `${v.column} = ${v.value}`).join('; ')}.\nReply yes to write it, or send the right values.`
+
+export const sendAsk = (name, text) => `To send to ${name}:\n"${text}"\nReply yes to send it, or tell me what to change.`
+
+export const failed = why => `Sorry, I could not answer that: ${why}. Send it again in a minute; if it keeps happening, ask Codex to run "wa-assistant check".`

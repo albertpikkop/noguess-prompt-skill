@@ -1,0 +1,106 @@
+// One Codex call per batch, with the student's own Codex sign-in and plan:
+//   codex exec --ephemeral --ignore-user-config -s read-only -C <empty turn folder> --disable apps
+//              -i <photo>... --output-schema <file> -o <file> -
+// --ephemeral: Codex keeps no session file (no copy of an ID card in its history).
+// --ignore-user-config: no MCP servers and none of the owner's own Codex settings, so this call
+// cannot reach WhatsApp, other tools or the owner's files; read-only sandbox; apps off.
+// The conversation and memory come from the assistant's own files, so a restart loses nothing.
+import fs from 'node:fs'
+import path from 'node:path'
+import { ensurePrivateDir, writePrivateFile } from '../../lib/paths.js'
+import { ANSWER_SCHEMA, buildPrompt } from './prompt.js'
+import { runProgram } from './codex.js'
+
+// Left out (and remembered) when this Codex does not know them; the rest are required.
+const OPTIONAL = ['--output-schema', '--disable', '--no-read-memories', '--ignore-rules', '--model', '--effort']
+
+export function execArgs({ turnDir, schemaFile, outFile, images = [], model, effort, dropped = [] }) {
+  const has = f => !dropped.includes(f)
+  const args = ['exec']
+  for (const i of images) args.push('--image', i)
+  args.push('--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only', '--cd', turnDir)
+  if (has('--disable')) args.push('--disable', 'apps')
+  if (has('--no-read-memories')) args.push('--no-read-memories')
+  if (has('--ignore-rules')) args.push('--ignore-rules')
+  if (model && has('--model')) args.push('--model', model)
+  if (effort && has('--effort')) args.push('--effort', effort)
+  if (has('--output-schema')) args.push('--output-schema', schemaFile)
+  args.push('--output-last-message', outFile, '-')
+  return args
+}
+
+// Which flag this Codex refused, if any ("unexpected argument '--x' found").
+export function refusedFlag(stderr) {
+  const m = String(stderr).match(/unexpected argument '(--[a-z-]+)'/i) || String(stderr).match(/unrecognized (?:option|argument) '?(--[a-z-]+)/i)
+  return m ? m[1] : null
+}
+
+const modelRefused = stderr => /model/i.test(stderr) && /(not supported|does not exist|not found|unknown|not available|invalid)/i.test(stderr)
+
+function fill(o) {
+  const x = o && typeof o === 'object' ? o : {}
+  return {
+    reply: typeof x.reply === 'string' ? x.reply : '',
+    unsure: Array.isArray(x.unsure) ? x.unsure.map(String) : [],
+    remember: Array.isArray(x.remember) ? x.remember.filter(n => n && typeof n.text === 'string') : [],
+    sheetWrite: x.sheetWrite && typeof x.sheetWrite === 'object' ? x.sheetWrite : null,
+    sendToOther: x.sendToOther && typeof x.sendToOther === 'object' ? x.sendToOther : null,
+    voiceReply: x.voiceReply === true, heardUnclear: x.heardUnclear === true, identityDocument: x.identityDocument === true,
+  }
+}
+
+// The answer from what Codex wrote: the JSON object, or the first {...} in the text when this
+// Codex had no --output-schema.
+export function parseAnswer(text) {
+  const t = String(text || '').trim()
+  try { return fill(JSON.parse(t)) } catch {}
+  const a = t.indexOf('{')
+  const b = t.lastIndexOf('}')
+  if (a >= 0 && b > a) { try { return fill(JSON.parse(t.slice(a, b + 1))) } catch {} }
+  if (t) return fill({ reply: t })
+  throw new Error('Codex gave no answer')
+}
+
+function shortWhy(r) {
+  const line = String(r.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(s => /error|not|fail|limit|stopped|sign/i.test(s)).at(-1)
+  return (line || `Codex stopped (exit ${r.code})`).replace(/\s+/g, ' ').slice(0, 200)
+}
+
+export class CodexBrain {
+  constructor({ codex, settings, P, run = runProgram, onSettings = () => {} }) {
+    Object.assign(this, { codex, settings, P, run, onSettings })
+  }
+
+  async answer(input) {
+    if (!this.codex) throw new Error('Codex was not found on this computer')
+    ensurePrivateDir(this.P.turns)
+    const turnDir = fs.mkdtempSync(path.join(this.P.turns, 'turn-'))
+    try {
+      const schemaFile = path.join(turnDir, 'answer-schema.json')
+      const outFile = path.join(turnDir, 'answer.json')
+      writePrivateFile(schemaFile, JSON.stringify(ANSWER_SCHEMA))
+      const prompt = buildPrompt(input)
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const args = execArgs({ turnDir, schemaFile, outFile, images: input.images, model: this.settings.model, effort: this.settings.effort, dropped: this.settings.codexDroppedFlags })
+        const r = await this.run(this.codex.command, [...this.codex.prefix, ...args], { input: prompt, timeoutMs: this.settings.codexTimeoutMs, cwd: turnDir })
+        if (r.code === 0 && fs.existsSync(outFile)) return parseAnswer(fs.readFileSync(outFile, 'utf8'))
+        const flag = refusedFlag(r.stderr)
+        if (flag && OPTIONAL.includes(flag) && !this.settings.codexDroppedFlags.includes(flag)) {
+          this.settings = { ...this.settings, codexDroppedFlags: [...this.settings.codexDroppedFlags, flag] }
+          this.onSettings({ codexDroppedFlags: this.settings.codexDroppedFlags })
+          continue
+        }
+        if (flag) throw new Error(`this Codex is too old (it does not know ${flag}); ask Codex to run "codex update"`)
+        if (this.settings.model && modelRefused(r.stderr)) {
+          this.settings = { ...this.settings, model: '', effort: '' }
+          this.onSettings({ model: '', effort: '' })
+          continue
+        }
+        throw new Error(shortWhy(r))
+      }
+      throw new Error('Codex did not answer')
+    } finally {
+      fs.rmSync(turnDir, { recursive: true, force: true })
+    }
+  }
+}
