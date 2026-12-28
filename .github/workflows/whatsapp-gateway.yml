@@ -16,6 +16,7 @@ permissions:
   contents: read
 jobs:
   unit:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +46,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
   installer:
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +58,7 @@ jobs:
         with:
           node-version: 22
       - name: install.sh from this checkout, then status (read-only, unlinked)
+        timeout-minutes: 6
         if: runner.os != 'Windows'
         run: |
           WA_GATEWAY_SRC="$PWD" sh plugins/whatsapp-gateway/install.sh
@@ -66,7 +69,29 @@ jobs:
           grep -q 'mcp_servers.whatsapp-gateway' "$HOME/.codex/config.toml"
           test -f "$HOME/.codex/skills/whatsapp-gateway/SKILL.md"
           "$HOME/.whatsapp-gateway/bin/wa-gateway" stop
+      - name: update over an old install with the owner's own agent folder (install.sh)
+        timeout-minutes: 6
+        if: runner.os != 'Windows'
+        run: |
+          W="$HOME/.whatsapp-gateway"
+          mkdir -p "$W/sunny/notes" "$W/media/x"
+          printf '{"owner":"Test Owner"}' > "$W/sunny/settings.json"
+          printf 'keep' > "$W/sunny/notes/log.txt"
+          printf 'keep' > "$W/auth/keep.txt"
+          printf 'keep' > "$W/media/x/photo.jpg"
+          printf '{"sending":{"enabled":false,"dailyCap":40,"allowedChats":["+15550100001"]},"logLevel":"warn"}' > "$W/config.json"
+          SUM=$(cat "$W/sunny/settings.json" "$W/sunny/notes/log.txt" "$W/auth/keep.txt" "$W/media/x/photo.jpg" | shasum | cut -c1-40)
+          WA_GATEWAY_SRC="$PWD" sh plugins/whatsapp-gateway/install.sh
+          test "$SUM" = "$(cat "$W/sunny/settings.json" "$W/sunny/notes/log.txt" "$W/auth/keep.txt" "$W/media/x/photo.jpg" | shasum | cut -c1-40)"
+          test -f "$W/store.db"
+          node -e 'const c=require(process.argv[1]); if (c.sending.dailyCap!==0||c.sending.enabled!==false||c.sending.allowedChats[0]!=="+15550100001"||c.logLevel!=="warn"||c.configVersion!==2) { console.error(c); process.exit(1) }' "$W/config.json"
+          OUT=$("$W/bin/wa-gateway" status)
+          echo "$OUT"
+          echo "$OUT" | grep -q '"dailyLimit": "none"'
+          echo "$OUT" | grep -q "\"version\": \"$(node -p "require('./plugins/whatsapp-gateway/server/package.json').version")\""
+          "$W/bin/wa-gateway" stop
       - name: install.ps1 from this checkout, then status (read-only, unlinked)
+        timeout-minutes: 6
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -79,3 +104,78 @@ jobs:
           if ((Get-Content -Raw "$HOME\.codex\config.toml") -notmatch 'mcp_servers\.whatsapp-gateway') { throw 'no codex entry' }
           if (-not (Test-Path "$HOME\.codex\skills\whatsapp-gateway\SKILL.md")) { throw 'no skill' }
           & "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd" stop
+      - name: install.ps1 read through a pipe (as Codex does), Windows PowerShell 5.1 and PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/piped-install.ps1 -Shell powershell -Src $PWD.Path
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/piped-install.ps1 -Shell pwsh -Src $PWD.Path
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: update over an old install with the owner's own agent folder (install.ps1)
+        timeout-minutes: 6
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $w = Join-Path $HOME '.whatsapp-gateway'
+          $own = @('sunny\settings.json', 'sunny\notes\log.txt', 'auth\keep.txt', 'media\x\photo.jpg')
+          foreach ($rel in $own) {
+            $p = Join-Path $w $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+            Set-Content -NoNewline -Path $p -Value "keep $rel"
+          }
+          Set-Content -NoNewline -Path (Join-Path $w 'config.json') -Value '{"sending":{"enabled":false,"dailyCap":40,"allowedChats":["+15550100001"]},"logLevel":"warn"}'
+          $before = $own | ForEach-Object { (Get-FileHash (Join-Path $w $_)).Hash }
+          $env:WA_GATEWAY_SRC = $PWD.Path
+          ./plugins/whatsapp-gateway/install.ps1
+          $after = $own | ForEach-Object { (Get-FileHash (Join-Path $w $_)).Hash }
+          if (Compare-Object $before $after) { throw 'the owner''s own files changed' }
+          if (-not (Test-Path (Join-Path $w 'store.db'))) { throw 'store.db is gone' }
+          $c = Get-Content -Raw (Join-Path $w 'config.json') | ConvertFrom-Json
+          if ($c.sending.dailyCap -ne 0 -or $c.sending.enabled -ne $false -or $c.sending.allowedChats[0] -ne '+15550100001' -or $c.logLevel -ne 'warn' -or $c.configVersion -ne 2) { throw "config not migrated right: $($c | ConvertTo-Json -Depth 5)" }
+          $out = & "$w\bin\wa-gateway.cmd" status | Out-String
+          Write-Host $out
+          if ($out -notmatch '"dailyLimit": "none"') { throw 'a daily limit is still set' }
+          $ver = (Get-Content -Raw 'plugins/whatsapp-gateway/server/package.json' | ConvertFrom-Json).version
+          if ($out -notmatch ('"version": "' + $ver + '"')) { throw "the service is not on $ver" }
+          & "$w\bin\wa-gateway.cmd" stop
+  # The update a Windows student's Codex runs: the old 0.1.0 gateway installed and its service
+  # still running, the owner's own agent folder and a config.json with a BOM and the old cap of
+  # 40, no user Path variable, then the new install.ps1 in each shell with output redirected.
+  windows-update:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the old version (0.1.0, b9cd3a9)
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth 1 origin b9cd3a9d57ef32d43e45a301af3ea0ae48048730
+          git worktree add --detach (Join-Path $env:RUNNER_TEMP 'old') b9cd3a9d57ef32d43e45a301af3ea0ae48048730
+      - name: update round under ${{ matrix.shell }}
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/update-round.ps1 -Shell ${{ matrix.shell }} -OldSrc (Join-Path $env:RUNNER_TEMP 'old') -NewSrc $PWD.Path -NoUserPath
+  # The line a student's Codex really runs on Windows: irm <URL> | iex, with no WA_GATEWAY_SRC,
+  # so the installer clones ~/.whatsapp-gateway/src and on the next run git-pulls it. The script
+  # comes over HTTP from a local server, the clone from a local bare repo of this commit, and the
+  # home, the repo and the served folder all have a space in their path. Windows PowerShell 5.1,
+  # output redirected.
+  windows-irm:
+    timeout-minutes: 10
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: irm | iex under Windows PowerShell 5.1, clone then pull
+        shell: pwsh
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/irm-round.ps1 -Shell powershell -NewSrc $PWD.Path

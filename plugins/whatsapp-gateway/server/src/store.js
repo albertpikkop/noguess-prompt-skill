@@ -1,6 +1,7 @@
 // Local SQLite store: every chat, contact, group and message the linked device sees.
 import fs from 'node:fs'
 import Database from 'better-sqlite3'
+import { SELF_KIND } from './safety.js'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS chats (
@@ -89,7 +90,7 @@ export class Store {
       pnForLid: d.prepare('SELECT pn FROM lid_map WHERE lid = ?'),
       lidForPn: d.prepare('SELECT lid FROM lid_map WHERE pn = ?'),
       addSend: d.prepare('INSERT INTO sends (ts, day, chat_jid, kind, id) VALUES (?, ?, ?, ?, ?)'),
-      sendsOn: d.prepare('SELECT COUNT(*) AS n FROM sends WHERE day = ?'),
+      sendsOn: d.prepare(`SELECT COUNT(*) AS n FROM sends WHERE day = ? AND COALESCE(kind, '') NOT LIKE '${SELF_KIND}%'`),
       getMeta: d.prepare('SELECT value FROM meta WHERE key = ?'),
       setMeta: d.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
     }
@@ -146,7 +147,16 @@ export class Store {
   }
 
   recordSend(chat, kind, id, ts = Date.now()) { this.q.addSend.run(ts, localDay(ts), chat, kind, id ?? null) }
+  // Sends to other people today; the owner's own chat is not counted.
   sendsToday(ts = Date.now()) { return this.q.sendsOn.get(localDay(ts)).n }
+
+  // Which of these message ids the gateway itself sent (an agent's own messages).
+  sentByGateway(ids) {
+    const list = [...new Set(ids.filter(Boolean))]
+    if (!list.length) return new Set()
+    const rows = this.db.prepare(`SELECT DISTINCT id FROM sends WHERE id IN (${list.map(() => '?').join(',')})`).all(...list)
+    return new Set(rows.map(r => r.id))
+  }
 
   meta(key, value) {
     if (value === undefined) { const r = this.q.getMeta.get(key); return r ? JSON.parse(r.value) : undefined }

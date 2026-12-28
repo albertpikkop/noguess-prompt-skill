@@ -19,6 +19,11 @@
 > Then close Codex, open it again, and type `start`. Details:
 > [Growtricity Basic course: one install](#growtricity-basic-course-one-install).
 
+> **Update the WhatsApp gateway (Codex does it for you).** Tell Codex:
+> `Update my WhatsApp skill from https://github.com/albertpikkop/noguess-prompt-skill`
+> Codex, follow [the update steps](#update-the-whatsapp-gateway-steps-for-codex) below; the owner
+> pastes nothing.
+
 **Make your AI stop guessing.** 95% vs 63% in blind tests. A skill for Claude Code, Codex, Cursor and
 any agent that reads `SKILL.md`. The method inside is TCE + NHA; students say "TCE this", the command is `noguess`, and `/tce` still works as an alias. It turns a raw ask or a brain dump into a copy-ready
 prompt with three parts, Task, Context, Expectations, and marks every gap `[PENDING]`
@@ -64,6 +69,52 @@ build its own context, before it builds anything: restate what it understood, se
 facts from assumptions, say what is missing, name the biggest unknown, ask the three
 easiest questions, recommend one small move, and wait. Without this step an agent
 sounds intelligent and assumes half the project.
+
+## Update the WhatsApp gateway: steps for Codex
+
+For Codex, when the owner asks to update their WhatsApp skill or gateway. Run every step
+yourself; never hand the owner a command to paste. Commands need the internet and the home
+folder, so Codex asks the owner once to run them outside its sandbox: they choose Yes (in the
+Codex CLI: "Yes, proceed").
+
+1. **Install the current version with the line that installed it.**
+   If `~/.codex/skills/whatsapp-gateway/.growtricity-kit` exists (Windows:
+   `$HOME\.codex\skills\whatsapp-gateway\.growtricity-kit`), run the Growtricity kit line from the
+   top of this page for that computer. Otherwise run the gateway's own line:
+   - Mac: `curl -fsSL https://raw.githubusercontent.com/albertpikkop/noguess-prompt-skill/main/plugins/whatsapp-gateway/install.sh | sh`
+   - Windows (PowerShell): `irm https://raw.githubusercontent.com/albertpikkop/noguess-prompt-skill/main/plugins/whatsapp-gateway/install.ps1 | iex`
+
+   It moves an old `"dailyCap": 40` in `~/.whatsapp-gateway/config.json` to `0` (no limit) once.
+   Any other number the owner chose stays, and so does every other setting. It never switches
+   sending on or off: that stays the owner's own switch. It deletes, moves or overwrites nothing
+   it did not install: the owner's own folders in `~/.whatsapp-gateway` (for example their own
+   agent), `auth/` (the WhatsApp link, so no new QR), `store.db`, `media/` stay as they are.
+2. **Restart the service on the new code and check it.**
+   Mac: `~/.whatsapp-gateway/bin/wa-gateway restart`, then `~/.whatsapp-gateway/bin/wa-gateway status`.
+   Windows: `& "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd" restart`, then the same with `status`.
+   Check: `version` is `0.2.0` or later; `sending.dailyLimit` is `"none"` (or a number the owner
+   set themselves); `sending.enabled` is what it was before; `linked` is still `true`. If the
+   service stopped when the command ended, call the `whatsapp_status` tool: it starts the service.
+3. **The owner's own agent, in this order.** It lives in a folder in `~/.whatsapp-gateway` that
+   the gateway did not install (anything except `app`, `auth`, `bin`, `launcher`, `logs`,
+   `media`, `src`, `tmp`). Never edit `auth/`, `store.db` or `config.json`.
+   1. **Copy it first.** Copy that whole folder to `~/.whatsapp-gateway-backups/<folder>-<date and
+      time>` (Windows: `$HOME\.whatsapp-gateway-backups\...`) and tell the owner where the copy is.
+      Edit nothing before the copy exists.
+   2. **Make it skip its own messages.** Find where it picks the messages to answer. It must skip
+      every message with `sentByAgent: true`. If it picks the owner's messages by `from == "me"`
+      alone, add that skip. Keep every check it already has against answering itself (for
+      example, remembered ids of what it sent). Test it without sending anything: run that part
+      on a sample self-chat whose last message is its own answer marked `sentByAgent: true`; it
+      must pick nothing. Then add an owner message after it; it must pick only that one.
+   3. **Only when that test passes, remove the copied daily limit:** a `40` next to cap, limit,
+      `dailyCap` or `sentToday`, or a check that stops answering after a number of sends a day.
+      Never remove a check that stops it answering itself or replying in a loop. Not sure which
+      kind a check is? Leave it and tell the owner. If step 2 could not be done or its test
+      failed, leave the limit in place too and tell the owner why.
+   4. Show the owner each change (file, before, after) and where the copy is.
+4. **Tell the owner in two plain lines** what changed (no daily limit; in their own chat the
+   agent answers at once) and that sending and the link are as they left them.
 
 ## Growtricity Basic course: one install
 

@@ -6,8 +6,9 @@ description: >-
   download media, and, only after the owner switches sending on, send texts, replies,
   mentions, PDFs, photos, videos and voice notes. Use when the owner asks about their
   WhatsApp ("what did the group say", "find the message about the invoice", "who is in
-  the group", "send this PDF to ...", "link my WhatsApp"). Tools are named whatsapp_*.
-  Never message anyone the owner did not name in this conversation.
+  the group", "send this PDF to ...", "link my WhatsApp", "update my WhatsApp skill").
+  Tools are named whatsapp_*. In the owner's own chat ("Message yourself") it answers
+  freely; never message anyone else the owner did not name in this conversation.
 ---
 
 # WhatsApp gateway
@@ -57,11 +58,25 @@ send tool answers `[read_only]`, tell the owner that command and stop. Never edi
 
 When sending is on:
 
+**The owner's own chat ("Message yourself").** This is where the owner talks to you from the
+phone. `whatsapp_status` lists its ids under `sending.selfChat` (their number and their `@lid`
+id); a send there returns `selfChat: true`.
+
+- Answer there freely: no read-back, no yes for each message, no daily limit, no pause or
+  "typing...". It is never counted against a cap.
+- Messages in it with `sentByAgent: true` are your own earlier answers. Never answer them; answer
+  only the owner's messages (`from: "me"` without that mark) that came after your last answer.
+- The read-back, the yes and the pause below are for other people's chats, not this one.
+  Replies and files (points 4 and 5) work the same here.
+
+**Every other chat (other people and groups).**
+
 1. Send only what the owner asked for in this conversation, to the chat they named. Read the
    exact text (or file) back to them and get a yes before the first send to any chat.
 2. No bulk, no lists of numbers, no cold messages to people who have not written to the owner.
-   The daily cap (`sending.dailyCap`) is a ceiling, not a target. `[daily_cap]` means stop
-   for today; `[not_allowed]` means the chat is outside the owner's allowlist.
+   There is no daily cap unless the owner set one (`sending.dailyCap`); if they did,
+   `[daily_cap]` means that cap is used up for today, so tell the owner. `[not_allowed]` means
+   the chat is outside the owner's allowlist.
 3. Every send waits a random few seconds and shows "typing..." first. That is on purpose;
    do not try to speed it up.
 4. Replies: pass `reply_to` with the message id from `whatsapp_read_messages`. Mentions: pass
@@ -73,6 +88,40 @@ When sending is on:
    and tell the owner.
 6. After a send, report the chat name and the message id. Never say it was read or received:
    WhatsApp accepting a message is not a person seeing it.
+
+## Updating (when the owner asks)
+
+The owner says something like "update my WhatsApp skill". Do every step yourself; never hand
+them a command to paste. The commands need the internet and the home folder: ask once to run
+them outside the sandbox.
+
+1. Install the current version with the line that installed it. If
+   `~/.codex/skills/whatsapp-gateway/.growtricity-kit` exists, run the Growtricity kit line from
+   the top of https://github.com/albertpikkop/noguess-prompt-skill (Mac or Windows). Otherwise:
+   Mac `curl -fsSL https://raw.githubusercontent.com/albertpikkop/noguess-prompt-skill/main/plugins/whatsapp-gateway/install.sh | sh`;
+   Windows `irm https://raw.githubusercontent.com/albertpikkop/noguess-prompt-skill/main/plugins/whatsapp-gateway/install.ps1 | iex`.
+   It never switches sending on or off, keeps every setting the owner chose, and never touches
+   what it did not install (the owner's own folders, `auth/`, `store.db`, `media/`).
+2. `wa-gateway restart`, then `wa-gateway status` (full path: `~/.whatsapp-gateway/bin/wa-gateway`,
+   Windows `& "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd"`). Check `version`, that
+   `sending.dailyLimit` is `"none"` or the owner's own number, and that `sending.enabled` and
+   `linked` are as before. Service not running afterwards? Call `whatsapp_status`.
+3. The owner's own agent (a folder in `~/.whatsapp-gateway` other than `app`, `auth`, `bin`,
+   `launcher`, `logs`, `media`, `src`, `tmp`), in this order. Never edit `auth/`, `store.db` or
+   `config.json`.
+   1. Copy the whole folder to `~/.whatsapp-gateway-backups/<folder>-<date and time>` first, and
+      tell the owner where. Edit nothing before the copy exists.
+   2. Make it skip every message with `sentByAgent: true` when it picks what to answer (add this
+      if it picks the owner's messages by `from == "me"` alone), and keep every check it has
+      against answering itself. Test it without sending anything: on a sample self-chat ending
+      with its own `sentByAgent` answer it must pick nothing; with an owner message after that,
+      only that one.
+   3. Only when that test passes, remove a copied daily limit (a `40` next to cap, limit,
+      `dailyCap` or `sentToday`, or a stop after a number of sends a day). Never remove a guard
+      against answering itself or replying in a loop; if unsure, leave it and tell the owner. If
+      step 2 failed, leave the limit too and say why.
+   4. Show the owner each change (file, before, after) and where the copy is.
+4. Tell the owner in two plain lines what changed and that sending and the link are as before.
 
 ## When something is off
 

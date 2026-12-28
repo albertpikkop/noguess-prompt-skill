@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
-import { paths as getPaths } from '../lib/paths.js'
-import { ensureConfig, saveConfig, loadConfig } from '../lib/config.js'
+import { paths as getPaths, ensurePrivateDir } from '../lib/paths.js'
+import { ensureConfig, saveConfig, loadConfig, CAP_MOVED_NOTE } from '../lib/config.js'
 import * as runtime from '../lib/runtime.js'
 
 const [major] = process.versions.node.split('.').map(Number)
@@ -62,25 +62,32 @@ async function link() {
 async function sending() {
   const sub = args[1] || 'status'
   const cfg = ensureConfig(P.config)
-  if (sub === 'status') return print({ enabled: cfg.sending.enabled, dailyCap: cfg.sending.dailyCap, allowedChats: cfg.sending.allowedChats, delaySeconds: [cfg.sending.minDelaySeconds, cfg.sending.maxDelaySeconds] })
+  if (sub === 'status') return print({ enabled: cfg.sending.enabled, dailyCap: Number(cfg.sending.dailyCap) || 0, dailyLimit: capText(cfg.sending.dailyCap), allowedChats: cfg.sending.allowedChats, delaySeconds: [cfg.sending.minDelaySeconds, cfg.sending.maxDelaySeconds] })
   if (sub === 'off') { cfg.sending.enabled = false; saveConfig(cfg, P.config); return console.log('Sending is OFF. The gateway is read-only.') }
   if (sub === 'on') {
     if (!process.stdin.isTTY) {
       console.error('Refused: switching sending on needs the owner at a terminal (an interactive prompt). Agents cannot do it for you.')
       process.exit(2)
     }
-    console.log(`Sending ON lets your AI agent send WhatsApp messages from your number, paced ${cfg.sending.minDelaySeconds}-${cfg.sending.maxDelaySeconds} s apart, at most ${cfg.sending.dailyCap} a day.`)
-    console.log('Bulk or unwanted messages can get your number banned by WhatsApp.')
+    console.log('Sending ON lets your AI agent send WhatsApp messages from your number.')
+    console.log(`To other people: only chats you name, one at a time, paced ${cfg.sending.minDelaySeconds}-${cfg.sending.maxDelaySeconds} s apart${Number(cfg.sending.dailyCap) > 0 ? `, at most ${cfg.sending.dailyCap} a day` : ''}.`)
+    console.log('In your own chat ("Message yourself") it answers at once, with no daily limit.')
+    console.log('Bulk or unwanted messages to other people can get your number banned by WhatsApp.')
     const a = await ask('Type SEND ON to switch sending on: ')
     if (a !== 'SEND ON') { console.log('Unchanged: sending stays off.'); return }
     const cap = flag('cap')
-    if (cap && cap !== true) cfg.sending.dailyCap = Math.max(1, parseInt(cap, 10) || cfg.sending.dailyCap)
+    if (cap && cap !== true) {
+      const n = parseInt(cap, 10)
+      if (Number.isFinite(n) && n >= 0) cfg.sending.dailyCap = n
+    }
     cfg.sending.enabled = true
     saveConfig(cfg, P.config)
-    return console.log(`Sending is ON (cap ${cfg.sending.dailyCap} a day). "wa-gateway sending off" switches it off again.`)
+    return console.log(`Sending is ON (daily cap for other people: ${capText(cfg.sending.dailyCap)}). "wa-gateway sending off" switches it off again.`)
   }
-  console.error('Use: wa-gateway sending on|off|status [--cap N]')
+  console.error('Use: wa-gateway sending on|off|status [--cap N]   (N = 0: no daily cap, the default)')
 }
+
+function capText(cap) { return Number(cap) > 0 ? `${cap} a day` : 'none' }
 
 function doctor() {
   const check = (bin, a = ['-version']) => spawnSync(bin, a, { shell: process.platform === 'win32', stdio: 'ignore', windowsHide: true }).status === 0
@@ -104,6 +111,10 @@ async function install() {
   const inst = await import('../lib/install.js')
   // --lazy: no packages and no service now; the first tool call installs them.
   const lazy = !!flag('lazy')
+  // Writes config.json once, or moves an older one forward (the old default cap of 40 becomes none).
+  ensurePrivateDir(P.home)
+  // On stderr, so the kit installers (which hide this command's stdout) still show it.
+  try { ensureConfig(P.config, { onCapMoved: () => console.error(CAP_MOVED_NOTE) }) } catch (e) { console.error(`Note: ${e.message}. Fix or remove it; the install goes on.`) }
   if (!lazy) await runtime.ensureApp()
   const l = inst.installLauncher()
   const done = { launcher: l.launcher, command: l.command }
@@ -126,7 +137,7 @@ const HELP = `wa-gateway: your WhatsApp as a linked device, for Claude Code and 
 
   wa-gateway link [--phone +15550100]   link your own number (QR, or a pairing code with --phone)
   wa-gateway status                      linked? connected? history and sending state
-  wa-gateway sending on|off|status       the owner's send switch (off by default) [--cap N]
+  wa-gateway sending on|off|status       the owner's send switch (off by default) [--cap N, 0 = none]
   wa-gateway doctor                      check Node, ffmpeg and the PDF preview tools
   wa-gateway start | stop | restart      the background service
   wa-gateway run                         run the service in this terminal (foreground)

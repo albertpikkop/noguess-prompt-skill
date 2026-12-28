@@ -15,10 +15,14 @@ SRC="$HOME_DIR/src"
 if [ -n "${WA_GATEWAY_SRC:-}" ]; then
   SRC="$WA_GATEWAY_SRC"   # a local checkout (tests, or an offline copy)
 elif [ -d "$SRC/.git" ]; then
-  git -C "$SRC" pull --ff-only --quiet
+  # Fast-forward only: local edits are never thrown away, and old code is never reinstalled.
+  git -C "$SRC" pull --ff-only --quiet || {
+    echo "Could not update $SRC (git pull failed: no internet, or files in that folder were changed by hand). Nothing was installed or changed. Check the internet and run this line again; if it still fails, move that src folder away and run it again."
+    exit 1
+  }
 else
   mkdir -p "$HOME_DIR"; chmod 700 "$HOME_DIR"
-  git clone --depth 1 --quiet https://github.com/albertpikkop/noguess-prompt-skill "$SRC"
+  git clone --depth 1 --quiet "${WA_GATEWAY_REPO:-https://github.com/albertpikkop/noguess-prompt-skill}" "$SRC"   # WA_GATEWAY_REPO: for tests only
 fi
 
 if ! command -v ffmpeg >/dev/null 2>&1; then

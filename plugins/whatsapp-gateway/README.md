@@ -1,5 +1,12 @@
 # whatsapp-gateway
 
+> **Update (Codex does it):** tell Codex
+> `Update my WhatsApp skill from https://github.com/albertpikkop/noguess-prompt-skill`.
+> Codex follows [the update steps](../../README.md#update-the-whatsapp-gateway-steps-for-codex)
+> (also in the skill itself). Your own folders, the link, your history and your settings stay;
+> sending stays as you left it. Claude Code: `claude plugin marketplace update ashishpunj`, then
+> `claude plugin update whatsapp-gateway@ashishpunj`.
+
 Your own WhatsApp, on your own Mac or Windows laptop, for Claude Code and Codex. The gateway
 joins your number as a **linked device** (the same way WhatsApp Web does), keeps every chat in
 a local SQLite file, and gives your agent tools to list chats and groups, read and search the
@@ -23,6 +30,10 @@ claude plugin install whatsapp-gateway --marketplace albertpikkop/noguess-prompt
 If it says `--marketplace` is unknown, run `claude update` first, or use the two-step form:
 `claude plugin marketplace add albertpikkop/noguess-prompt-skill`, then
 `claude plugin install whatsapp-gateway@ashishpunj`. Restart Claude Code.
+
+To update an installed copy (Claude Code does not update this marketplace by itself):
+`claude plugin marketplace update ashishpunj`, then
+`claude plugin update whatsapp-gateway@ashishpunj`, then restart Claude Code (or `/reload-plugins`).
 
 **Codex, Mac (Terminal):**
 
@@ -125,7 +136,7 @@ terminal, so an agent cannot switch it on for you. `wa-gateway sending off` swit
 `wa-gateway sending on` in a new PowerShell (or
 `& "$HOME\.whatsapp-gateway\bin\wa-gateway.cmd" sending on`).
 
-With sending on, every send:
+With sending on, every send to **another person or a group**:
 
 - waits a random pause (`minDelaySeconds` to `maxDelaySeconds`, default 4 to 12) and shows
   "typing..." (or "recording..." for a voice note) in the chat first;
@@ -133,14 +144,30 @@ With sending on, every send:
 - is checked again (sending on, allowlist, cap, read straight from `config.json`) right before
   it goes to WhatsApp, so a message that was waiting in the queue when you switched sending off
   is dropped, not sent;
-- counts against a daily cap (`dailyCap`, default 40, resets at local midnight);
-- goes only to chats in `allowedChats`, if you list any (phone numbers or ids).
+- goes only to chats in `allowedChats`, if you list any (phone numbers or ids);
+- has no daily limit unless you set one: `dailyCap` is `0` (none) by default. Set a number, or
+  `wa-gateway sending on --cap 30`, if you want a ceiling; it resets at local midnight.
+
+**Your own chat ("Message yourself") flows freely.** Talk to your agent there from your phone:
+its answers go at once, with no pause, no "typing...", and are never counted against a cap you
+set, nor blocked by `allowedChats`. Sending still has to be on. The gateway knows your own chat
+from the linked account itself (your number and your `@lid` id); a chat that only looks like it
+is treated as anyone else's. Messages sent through the gateway read back marked `sentByAgent`,
+so an agent can tell its own answers from yours. That is a mark, not a lock: an agent that answers
+in this chat must skip those messages itself, or it would answer its own replies. `"me"` as the
+chat always means your own chat, never a contact whose name contains those letters.
+
+**Updating from an older version.** Older versions wrote `"dailyCap": 40` into your
+`config.json`. The first install or start of this version changes a stored `40` to `0` once,
+and adds `"configVersion": 2` so it never does it again; any other number you set stays, and so
+does a `40` you set afterwards. Every other setting is kept.
 
 These live in `~/.whatsapp-gateway/config.json` (yours to edit; changes apply within a second):
 
 ```json
 {
-  "sending": { "enabled": false, "dailyCap": 40, "minDelaySeconds": 4, "maxDelaySeconds": 12,
+  "configVersion": 2,
+  "sending": { "enabled": false, "dailyCap": 0, "minDelaySeconds": 4, "maxDelaySeconds": 12,
                "typing": true, "allowedChats": [] },
   "media": { "autoDownload": true, "maxAutoDownloadMB": 16, "folder": "" },
   "history": { "syncFullHistory": true },
@@ -178,7 +205,7 @@ the gateway keeps both and treats them as one chat.
 
 ```
 wa-gateway link [--phone +15550100]   wa-gateway status        wa-gateway doctor
-wa-gateway sending on|off|status       wa-gateway start|stop|restart|run
+wa-gateway sending on|off|status [--cap N]   wa-gateway start|stop|restart|run
 wa-gateway drop     (drops the gateway's own connection once, to test the reconnect)
 wa-gateway unlink   (logs this computer out and forgets the session)
 ```
@@ -198,7 +225,7 @@ messages keep arriving. `wa-gateway stop` stops it.
 cd plugins/whatsapp-gateway/server && npm ci && npm test
 ```
 
-The tests mock the WhatsApp socket and cover every tool, the read-only guard, the cap, the
-pacing, the reconnect policy, and the attachment builder (each attachment is run through
+The tests mock the WhatsApp socket and cover every tool, the read-only guard, the optional
+cap, the free self-chat and the config move from the old cap, the pacing, the reconnect policy, and the attachment builder (each attachment is run through
 Baileys' own message builder to check the fields the phone renders). One end-to-end test starts
 the real MCP server and service, unlinked.

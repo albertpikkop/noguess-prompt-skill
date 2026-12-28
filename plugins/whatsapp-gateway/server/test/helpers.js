@@ -11,6 +11,7 @@ import { DEFAULTS } from '../lib/config.js'
 import { paths } from '../lib/paths.js'
 
 export const ME = '15550100001@s.whatsapp.net'
+export const ME_LID = '90000000000001@lid'
 export const ALICE_PN = '15550100002@s.whatsapp.net'
 export const ALICE_LID = '90000000000002@lid'
 export const BOB_PN = '15550100003@s.whatsapp.net'
@@ -46,7 +47,7 @@ export class FakeSocket {
     this.onHistoryRequest = null
   }
   emitUpdate(u) { this.ev.emit('connection.update', u) }
-  open() { this.user = { id: '15550100001:7@s.whatsapp.net', name: 'Owner' }; this.emitUpdate({ connection: 'open' }) }
+  open() { this.user = { id: '15550100001:7@s.whatsapp.net', lid: '90000000000001:7@lid', name: 'Owner' }; this.emitUpdate({ connection: 'open' }) }
   close(code) {
     const error = new Error(`closed ${code}`)
     error.output = { statusCode: code }

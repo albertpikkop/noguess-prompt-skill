@@ -15,6 +15,16 @@ import { Gateway } from './gateway.js'
 import { createApi } from './api.js'
 
 process.umask(0o077)
+// Started on Windows with no handles of its own (see serviceLaunch): write its own output to the log.
+if (process.env.WA_GATEWAY_OUT_LOG) {
+  try {
+    const fd = fs.openSync(process.env.WA_GATEWAY_OUT_LOG, 'a', 0o600)
+    const toLog = chunk => { try { fs.writeSync(fd, typeof chunk === 'string' ? chunk : Buffer.from(chunk)) } catch {} return true }
+    process.stdout.write = toLog
+    process.stderr.write = toLog
+  } catch {}
+  delete process.env.WA_GATEWAY_OUT_LOG
+}
 const P = getPaths()
 for (const d of [P.home, P.logs, P.media, P.tmp]) ensurePrivateDir(d)
 const cfg0 = ensureConfig(P.config)
@@ -55,6 +65,7 @@ async function authFactory() {
 }
 
 const gw = new Gateway({ baileys, store, getConfig, freshConfig: () => loadConfig(P.config), paths: P, logger, qrcode, authFactory, media })
+gw.version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 gw.on('state', s => {
   logger.info({ state: s }, 'state')
   if (s === 'open') lockDown(P.auth)
