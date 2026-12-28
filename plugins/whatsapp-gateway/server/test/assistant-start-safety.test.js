@@ -53,13 +53,14 @@ const alive = pid => { try { process.kill(pid, 0); return true } catch { return 
 // Both the assistant and the service that "on" started, even when run.json was the damaged file.
 const stop = s => {
   spawnSync(process.execPath, [path.join(ROOT, 'bin', 'wa-gateway.js'), 'stop'], { env: s.env, encoding: 'utf8', timeout: 60000 })
-  // A run.json damaged on purpose names no one until the assistant writes it again: looked at
-  // until nothing is left, for a few seconds at most.
-  for (let i = 0; i < 10; i++) {
+  // A run.json damaged on purpose names no one until the assistant that takes over writes it
+  // again (seconds on a slow machine): looked at until nothing has run for 3 s, 15 s at most.
+  const end = Date.now() + 15000
+  let quietSince = Date.now()
+  while (Date.now() < end && Date.now() - quietSince < 3000) {
     const left = findLeftovers([s.home])
-    if (!left.length && i >= 2) break
-    stopLeftovers(left)
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+    if (left.length) { stopLeftovers(left); quietSince = Date.now() }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
   }
 }
 const damaged = (P, name) => fs.readdirSync(P.dir).filter(f => f.startsWith(`${name}.damaged-`))
