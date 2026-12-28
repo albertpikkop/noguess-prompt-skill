@@ -7,6 +7,7 @@
 # wa-gateway-release. The job that signs installs no packages and runs no package code (the
 # signing script uses Node's own crypto only), so no dependency can reach the key; it is passed
 # to that one step as an environment variable and never printed. Actions are pinned by commit.
+# The test job is wa-gateway-release-test.yml, which also runs on every pull request.
 name: wa-gateway-release
 on:
   push:
@@ -17,29 +18,11 @@ concurrency:
   group: wa-gateway-release
   cancel-in-progress: false
 jobs:
+  # The same job runs on every pull request (wa-gateway-release-test.yml), without the secret.
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: plugins/whatsapp-gateway/server
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-      - name: the tag is on main and names the plugin's version
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tagged commit is not on main."; exit 1; }
-          WANT="wa-gateway-v$(node -p "require('./package.json').version")"
-          [ "$TAG" = "$WANT" ] || { echo "Tag $TAG does not match package.json ($WANT)."; exit 1; }
-          test -f src/update/release-key.pem || { echo "src/update/release-key.pem is missing: see src/update/README.md."; exit 1; }
-      - run: npm ci --no-audit --no-fund
-      - run: npm test
+    uses: ./.github/workflows/wa-gateway-release-test.yml
+    with:
+      tag: ${{ github.ref_name }}
   sign:
     needs: test
     runs-on: ubuntu-latest
