@@ -1,0 +1,56 @@
+# The test job of wa-gateway-release, in one place. The release calls it for its tag (with the tag
+# name), and it runs on every pull request that touches the gateway, without the environment or
+# the secret, so a release can no longer fail on something the pull request did not run.
+# On a pull request: the versions that must match, the public key, ffmpeg, npm ci, npm test.
+# For a tag also: the tag is on main and names that version.
+name: wa-gateway-release-test
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - 'plugins/whatsapp-gateway/**'
+      - '.github/workflows/wa-gateway-release.yml'
+      - '.github/workflows/wa-gateway-release-test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/whatsapp-gateway/server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: one version everywhere, the public key, and (for a tag) the tag on main naming that version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          for got in "lock $(node -p "require('./package-lock.json').version")" \
+                     "lock-root $(node -p "require('./package-lock.json').packages[''].version")" \
+                     "plugin.json $(node -p "require('../.claude-plugin/plugin.json').version")" \
+                     "lib/mcp.js $(sed -n "s/.*name: 'whatsapp-gateway', version: '\([0-9.]*\)'.*/\1/p" lib/mcp.js)"; do
+            [ "${got#* }" = "$V" ] || { echo "Version ${got#* } in ${got%% *} does not match package.json ($V)."; exit 1; }
+          done
+          test -f src/update/release-key.pem || { echo "src/update/release-key.pem is missing: see src/update/README.md."; exit 1; }
+          if [ -n "$TAG" ]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tagged commit is not on main."; exit 1; }
+            [ "$TAG" = "wa-gateway-v$V" ] || { echo "Tag $TAG does not match package.json (wa-gateway-v$V)."; exit 1; }
+          fi
+          echo "version $V"
+      - name: ffmpeg (and pdftoppm), as in the whatsapp-gateway unit job on Linux
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg poppler-utils
+          ffmpeg -version | head -1
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

@@ -8,7 +8,7 @@ import { TOOLS } from './tools.js'
 import { migrateConfig } from './config.js'
 import * as runtime from './runtime.js'
 
-const SERVER_INFO = { name: 'whatsapp-gateway', version: '0.2.0' }
+const SERVER_INFO = { name: 'whatsapp-gateway', version: '0.2.1' }
 const LATEST = '2025-06-18'
 
 export function createMcp({ call = (m, p) => runtime.rpc(m, p, { log: s => process.stderr.write(s) }), write, warm, ready = () => true,
