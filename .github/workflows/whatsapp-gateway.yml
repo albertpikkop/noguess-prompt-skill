@@ -191,7 +191,7 @@ jobs:
       - name: npm ci
         working-directory: plugins/whatsapp-gateway/server
         run: npm ci
-      - name: a failing start, and three starts at once
+      - name: a failing start, and starts at once (clean, after a killed service, leftover lock files)
         timeout-minutes: 6
         shell: pwsh
-        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/start-rounds.ps1 -Server (Resolve-Path plugins/whatsapp-gateway/server).Path
+        run: pwsh -NoProfile -File plugins/whatsapp-gateway/server/test/start-rounds.ps1 -Server (Resolve-Path plugins/whatsapp-gateway/server).Path -Rounds 5

@@ -1,9 +1,10 @@
 # Starting the gateway service on Windows (or anywhere pwsh runs):
 #   1. a start that fails (a broken config.json) comes back with the reason, writes it to
 #      logs/service.out.log, and leaves no service running;
-#   2. starts at the same moment give one service.
-#   pwsh -File start-rounds.ps1 -Server <plugins/whatsapp-gateway/server, with npm ci done>
-param([Parameter(Mandatory)] [string]$Server)
+#   2. starts at the same moment give one service: from a clean state, after a killed service and
+#      with leftover lock files, $Rounds rounds each.
+#   pwsh -File start-rounds.ps1 -Server <plugins/whatsapp-gateway/server, with npm ci done> [-Rounds 3]
+param([Parameter(Mandatory)] [string]$Server, [int]$Rounds = 3)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'piped.ps1')
 function Fail($msg) { Write-Host "FAIL $msg"; exit 1 }
@@ -41,20 +42,19 @@ Start-Sleep -Seconds 1
 if ((ServiceProcesses).Count -ne 0) { Fail "a service is still running after the failing start: $(ServiceProcesses)" }
 Ok 'no service left running'
 
-# 2. Starts at the same moment.
-$h2 = NewHome
-$env:WA_GATEWAY_HOME = $h2
-$procs = foreach ($i in 1..3) {
-  $psi = New-Object System.Diagnostics.ProcessStartInfo($node)
-  $psi.Arguments = "`"$cli`" start"
-  $psi.UseShellExecute = $false
-  $psi.RedirectStandardOutput = $true
-  $psi.RedirectStandardError = $true
-  $psi.CreateNoWindow = $true
-  $p = [System.Diagnostics.Process]::Start($psi)
-  [pscustomobject]@{ P = $p; Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadToEndAsync() }
-}
-try {
+# 2. Starts at the same moment, from a clean state, after a killed service (Stop-Process -Force:
+#    the service gets no chance to clean up) and with leftover lock files, several rounds each.
+function StartAtOnce([int]$n) {
+  $procs = foreach ($i in 1..$n) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo($node)
+    $psi.Arguments = "`"$cli`" start"
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    [pscustomobject]@{ P = $p; Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadToEndAsync() }
+  }
   $pids = @()
   foreach ($x in $procs) {
     if (-not $x.P.WaitForExit(120000)) { Fail 'a start did not come back within 120 s' }
@@ -62,13 +62,36 @@ try {
     if ($x.P.ExitCode -ne 0) { Fail "a start failed: $out" }
     $pids += ($x.Out.Result | ConvertFrom-Json).pid
   }
-  $unique = @($pids | Sort-Object -Unique)
-  if ($unique.Count -ne 1) { Fail "the starts report different services: $($pids -join ', ')" }
-  Start-Sleep -Seconds 2
-  $running = ServiceProcesses
-  if ($running.Count -ne 1 -or $running[0] -ne $unique[0]) { Fail "expected one service ($($unique[0])), running: $($running -join ', ')" }
-  if (Test-Path -LiteralPath (Join-Path $h2 'service-start.lock')) { Fail 'the start lock was left behind' }
-  Ok "three starts at once gave one service (pid $($unique[0]))"
+  return ,$pids
+}
+function WaitNoService { for ($i = 0; $i -lt 100 -and (ServiceProcesses).Count -ne 0; $i++) { Start-Sleep -Milliseconds 200 } }
+
+$h2 = NewHome
+$env:WA_GATEWAY_HOME = $h2
+try {
+  foreach ($round in 1..$Rounds) {
+    foreach ($state in 'clean', 'killed', 'leftover') {
+      $pids = StartAtOnce 4
+      $unique = @($pids | Sort-Object -Unique)
+      if ($unique.Count -ne 1) { Fail "$state round ${round}: the starts report different services: $($pids -join ', ')" }
+      Start-Sleep -Seconds 1
+      $running = ServiceProcesses
+      if ($running.Count -ne 1 -or $running[0] -ne $unique[0]) { Fail "$state round ${round}: expected one service ($($unique[0])), running: $($running -join ', ')" }
+      Ok "$state round ${round}: four starts at once gave one service (pid $($unique[0]))"
+      if ($state -eq 'clean') {
+        Stop-Process -Id $unique[0] -Force   # leaves service.json and the lock file behind
+      } else {
+        StopService $h2
+        if ($state -eq 'killed') {
+          # what a crash in the middle of a write leaves, and the start lock of an earlier build
+          [IO.File]::WriteAllBytes((Join-Path $h2 'service.lock-journal'), [byte[]]::new(512))
+          Set-Content -LiteralPath (Join-Path $h2 'service-start.lock') -Value '{"pid":1,"at":0}'
+        }
+      }
+      WaitNoService
+      if ((ServiceProcesses).Count -ne 0) { Fail "$state round ${round}: the service did not end" }
+    }
+  }
 } finally {
   StopService $h2
 }

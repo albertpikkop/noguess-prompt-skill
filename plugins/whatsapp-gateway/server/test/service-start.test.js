@@ -7,7 +7,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpHome } from './helpers.js'
-import { serviceLaunch, judgeWindowsStart, withStartLock } from '../lib/runtime.js'
+import { serviceLaunch, judgeWindowsStart } from '../lib/runtime.js'
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const CLI = path.join(ROOT, 'bin', 'wa-gateway.js')
@@ -88,47 +88,122 @@ test('wa-gateway start with a broken config.json fails with the reason, not only
   assert.match(r.stderr, /config\.json is not valid JSON/)
 })
 
-test('start lock: one holder at a time; a lock left by a dead process or a crash does not stay stuck', async () => {
+const SERVICE = path.join(ROOT, 'src', 'service.js')
+const ROUNDS = Number(process.env.WA_START_ROUNDS || 3)
+
+function runService(home, script = SERVICE) {
+  return new Promise(resolve => {
+    const c = spawn(process.execPath, [script], { env: { ...process.env, WA_GATEWAY_HOME: home }, stdio: 'ignore' })
+    resolve(c)
+  })
+}
+const exited = c => c.exitCode !== null || c.signalCode !== null
+async function waitFor(fn, ms = 20000) {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) if (await fn()) return true
+  return false
+}
+const serviceJson = home => { try { return JSON.parse(fs.readFileSync(path.join(home, 'service.json'), 'utf8')) } catch { return null } }
+
+test('the service holds a lock the operating system frees: six at once give one, also after a killed one and with a leftover lock file', { skip: process.platform === 'win32' && 'counted by the Windows CI round' }, async () => {
   const home = tmpHome()
-  const order = []
-  await Promise.all([1, 2, 3].map(n => withStartLock(home, async () => {
-    order.push(`in${n}`); await sleep(50); order.push(`out${n}`)
-  })))
-  for (let i = 0; i < order.length; i += 2) assert.equal(order[i].slice(2), order[i + 1].slice(3), order.join(' '))
-  const lock = path.join(home, 'service-start.lock')
-  assert.equal(fs.existsSync(lock), false, 'released')
-  // left behind by a process that died
-  fs.writeFileSync(lock, JSON.stringify({ pid: 999999, at: Date.now() }))
-  const t0 = Date.now()
-  await withStartLock(home, async () => {})
-  assert.ok(Date.now() - t0 < 3000, 'a dead holder is ignored')
-  // left half-written by a crash long ago
-  fs.writeFileSync(lock, '')
-  const old = new Date(Date.now() - 60000)
-  fs.utimesSync(lock, old, old)
-  await withStartLock(home, async () => {})
-  assert.equal(fs.existsSync(lock), false)
-  // released even when the work throws
-  await assert.rejects(withStartLock(home, async () => { throw new Error('boom') }), /boom/)
-  assert.equal(fs.existsSync(lock), false)
+  for (let round = 0; round < ROUNDS; round++) {
+    for (const state of ['clean', 'killed', 'leftover']) {
+      const kids = await Promise.all([1, 2, 3, 4, 5, 6].map(() => runService(home)))
+      try {
+        assert.ok(await waitFor(() => { const live = kids.filter(k => !exited(k)); return live.length === 1 && serviceJson(home)?.pid === live[0].pid }), `${state} round ${round}: one service is left`)
+        await sleep(500)
+        const live = kids.filter(k => !exited(k))
+        assert.equal(live.length, 1, `${state} round ${round}: ${live.length} running`)
+        for (const k of kids.filter(exited)) assert.equal(k.exitCode, 0, 'the others leave quietly')
+        assert.equal(serviceJson(home).pid, live[0].pid)
+        // the next round starts from the state this one leaves
+        if (state === 'clean') { live[0].kill('SIGKILL') } else { live[0].kill('SIGTERM') }
+        await waitFor(() => exited(live[0]))
+        if (state === 'killed') {
+          // a lock file with a hot journal, as a crash in the middle of a write would leave it
+          fs.writeFileSync(path.join(home, 'service.lock-journal'), Buffer.alloc(512, 1))
+        }
+      } finally { for (const k of kids) if (!exited(k)) k.kill('SIGKILL') }
+    }
+  }
+  assert.ok(fs.existsSync(path.join(home, 'service.lock')))
 })
 
-test('five "wa-gateway start" at the same moment give one service', { skip: process.platform === 'win32' && 'counted by the Windows CI round' }, async () => {
+test('a service from before the lock (0.1.0, 0.2.0) that is still running is left alone; a stale service.json is not', async () => {
   const home = tmpHome()
-  const env = { ...process.env, WA_GATEWAY_HOME: home, WA_GATEWAY_APP_DIR: ROOT }
-  const runs = await Promise.all([1, 2, 3, 4, 5].map(() => new Promise(resolve => {
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
+  try {
+    fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pid: other.pid, port: 1, token: 'x', version: '0.2.0' }))
+    const r = spawnSync(process.execPath, [SERVICE], { env: { ...process.env, WA_GATEWAY_HOME: home }, encoding: 'utf8', timeout: 30000 })
+    assert.equal(r.status, 0)
+    assert.match(r.stderr, /already running/)
+    // written under the lock: its service has ended, whatever process holds that pid now
+    fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pid: other.pid, port: 1, token: 'x', version: '0.3.0', serviceLock: true }))
+    const svc = await runService(home)
+    try {
+      assert.ok(await waitFor(() => serviceJson(home)?.pid === svc.pid), 'it starts')
+    } finally { svc.kill('SIGKILL') }
+  } finally { other.kill('SIGKILL') }
+})
+
+test('a module that will not load or link at service start leaves its reason in the log', () => {
+  for (const [file, bad, reason] of [
+    ['gateway.js', "import 'wa-gateway-no-such-package'\n", /wa-gateway-no-such-package/],
+    ['store.js', "import { noSuchExport } from './api.js'\n", /noSuchExport/],
+  ]) {
+    const app = tmpHome()
+    for (const d of ['src', 'lib']) fs.cpSync(path.join(ROOT, d), path.join(app, d), { recursive: true })
+    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(app, 'package.json'))
+    fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(app, 'node_modules'), 'junction')
+    const f = path.join(app, 'src', file)
+    fs.writeFileSync(f, bad + fs.readFileSync(f, 'utf8'))
+    const home = tmpHome()
+    const outLog = path.join(home, 'logs', 'service.out.log')
+    const r = spawnSync(process.execPath, [path.join(app, 'src', 'service.js')], { env: { ...process.env, WA_GATEWAY_HOME: home, WA_GATEWAY_OUT_LOG: outLog }, stdio: 'ignore', timeout: 30000 })
+    assert.equal(r.status, 1, file)
+    const text = fs.readFileSync(outLog, 'utf8')
+    assert.match(text, /could not start/, file)
+    assert.match(text, reason, `${file}: ${text}`)
+  }
+})
+
+async function startAtOnce(env, n) {
+  return Promise.all(Array.from({ length: n }, () => new Promise(resolve => {
     const c = spawn(process.execPath, [CLI, 'start'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     c.stdout.on('data', d => { out += d })
+    c.stderr.on('data', d => { out += d })
     c.on('exit', code => resolve({ code, out }))
   })))
+}
+
+test('five "wa-gateway start" at the same moment give one service: from a clean state, after a killed service, with a leftover lock file', { skip: process.platform === 'win32' && 'counted by the Windows CI round' }, async () => {
+  const home = tmpHome()
+  const env = { ...process.env, WA_GATEWAY_HOME: home, WA_GATEWAY_APP_DIR: ROOT }
   try {
-    for (const r of runs) assert.equal(r.code, 0, r.out)
-    const pids = new Set(runs.map(r => JSON.parse(r.out).pid))
-    assert.equal(pids.size, 1, `every start reports the same service: ${[...pids]}`)
-    await sleep(1500)
-    const procs = serviceProcesses(home)
-    assert.deepEqual(procs, [...pids], `one service process runs: ${procs}`)
+    for (let round = 0; round < ROUNDS; round++) {
+      for (const state of ['clean', 'killed', 'leftover']) {
+        const runs = await startAtOnce(env, 5)
+        for (const r of runs) assert.equal(r.code, 0, `${state}: ${r.out}`)
+        const pids = new Set(runs.map(r => JSON.parse(r.out.slice(r.out.indexOf('{'))).pid))
+        assert.equal(pids.size, 1, `${state} round ${round}: every start reports the same service: ${[...pids]}`)
+        await sleep(1000)
+        const procs = serviceProcesses(home)
+        assert.deepEqual(procs, [...pids], `${state} round ${round}: one service process runs: ${procs}`)
+        const [pid] = pids
+        if (state === 'clean') {
+          process.kill(pid, 'SIGKILL') // leaves service.json and the lock file behind
+        } else {
+          spawnSync(process.execPath, [CLI, 'stop'], { env })
+          if (state === 'killed') {
+            // what a crash in the middle of a write leaves, and the start lock of an earlier build
+            fs.writeFileSync(path.join(home, 'service.lock-journal'), Buffer.alloc(512, 1))
+            fs.writeFileSync(path.join(home, 'service-start.lock'), JSON.stringify({ pid: process.pid, at: Date.now() }))
+          }
+        }
+        await waitFor(() => serviceProcesses(home).length === 0)
+      }
+    }
   } finally {
     spawnSync(process.execPath, [CLI, 'stop'], { env })
   }

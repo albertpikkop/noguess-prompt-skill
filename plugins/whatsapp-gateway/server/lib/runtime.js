@@ -188,38 +188,6 @@ function startDetached({ script, outLog, log }) {
 
 function alive(pid) { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
 
-// One start at a time per gateway folder. The lock file holds the holder's pid and time; a lock
-// whose holder is gone, that is older than the longest start, or that was left half-written by
-// a crash is taken over, so it never stays stuck.
-const LOCK_MAX_MS = 90000
-export async function withStartLock(home, fn) {
-  const file = path.join(home, 'service-start.lock')
-  ensurePrivateDir(home)
-  for (let i = 0; ; i++) {
-    try {
-      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx', mode: 0o600 })
-      break
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e
-      let held = null
-      let age = 0
-      try { age = Date.now() - fs.statSync(file).mtimeMs; held = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
-      const stale = held ? (!alive(held.pid) || Date.now() - held.at > LOCK_MAX_MS) : age > 5000
-      if (stale) {
-        // Only one waiter wins the rename; the others try again.
-        try { fs.renameSync(file, `${file}.stale-${process.pid}-${Date.now()}`) } catch {}
-        for (const f of fs.readdirSync(home)) if (f.startsWith('service-start.lock.stale-')) fs.rmSync(path.join(home, f), { force: true })
-        continue
-      }
-      if (i > LOCK_MAX_MS / 100) throw new Error('Another start of the gateway service is taking too long.')
-      await sleep(100)
-    }
-  }
-  try { return await fn() } finally {
-    try { if (JSON.parse(fs.readFileSync(file, 'utf8')).pid === process.pid) fs.rmSync(file, { force: true }) } catch {}
-  }
-}
-
 // The reason a service that died while starting wrote to its log, for the error message.
 function startFailure(outLog, from = 0) {
   try {
@@ -235,31 +203,32 @@ export async function ensureService({ log = s => process.stderr.write(s) } = {})
   const P = getPaths()
   const current = currentService()
   if (await healthy(current) && (!current.app || path.resolve(current.app) === path.resolve(app))) return current
-  // Two starts at the same moment (the CLI, an agent, the installer) must give one service.
-  return withStartLock(P.home, async () => {
-    let info = currentService()
-    if (await healthy(info)) {
-      if (!info.app || path.resolve(info.app) === path.resolve(app)) return info
-      log('A newer gateway version is installed: restarting the service.\n')
-      await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
-      for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
+  // Starts at the same moment (the CLI, an agent, the installer) may each launch a service: the
+  // service's own lock (src/service.js) lets one run and the others exit, and every caller
+  // waits for the one in service.json.
+  let info = current
+  if (await healthy(info)) {
+    log('A newer gateway version is installed: restarting the service.\n')
+    await request(info, 'POST', '/rpc', { method: 'shutdown' }).catch(() => {})
+    for (let i = 0; i < 50 && (await healthy(info)); i++) await sleep(200)
+    // A service from before the lock keeps others out while its process lives: let it end.
+    for (let i = 0; i < 50 && info.pid && alive(info.pid); i++) await sleep(200)
+  }
+  ensurePrivateDir(P.logs)
+  const outLog = path.join(P.logs, 'service.out.log')
+  const before = fs.existsSync(outLog) ? fs.statSync(outLog).size : 0
+  startDetached({ script: path.join(app, 'src', 'service.js'), outLog, log })
+  for (let i = 0; i < 150; i++) {
+    await sleep(200)
+    info = currentService()
+    if (info && await healthy(info)) return info
+    // It died while starting and said why: stop waiting and pass the reason on.
+    if (i % 5 === 4 && fs.existsSync(outLog) && fs.statSync(outLog).size > before) {
+      const why = startFailure(outLog, before)
+      if (why) throw new Error(`The gateway service did not start: ${why} (log: ${outLog})`)
     }
-    ensurePrivateDir(P.logs)
-    const outLog = path.join(P.logs, 'service.out.log')
-    const before = fs.existsSync(outLog) ? fs.statSync(outLog).size : 0
-    startDetached({ script: path.join(app, 'src', 'service.js'), outLog, log })
-    for (let i = 0; i < 150; i++) {
-      await sleep(200)
-      info = currentService()
-      if (info && await healthy(info)) return info
-      // It died while starting and said why: stop waiting and pass the reason on.
-      if (i % 5 === 4 && fs.existsSync(outLog) && fs.statSync(outLog).size > before) {
-        const why = startFailure(outLog, before)
-        if (why) throw new Error(`The gateway service did not start: ${why} (log: ${outLog})`)
-      }
-    }
-    throw new Error(`The gateway service did not start. Look at ${outLog} and ${P.log}.`)
-  })
+  }
+  throw new Error(`The gateway service did not start. Look at ${outLog} and ${P.log}.`)
 }
 
 export async function rpc(method, params = {}, { timeoutMs = 120000, start = true, log } = {}) {
